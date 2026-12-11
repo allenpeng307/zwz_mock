@@ -85,12 +85,26 @@ try {
     Invoke-Checked -Exe $pnpmCmd -Arguments @('--filter', '@satmock/db', 'exec', 'dotenv', '-e', '../../.env', '--', 'prisma', 'migrate', 'deploy') -What '数据库迁移'
 
     if ($InitialData) {
-        Write-Host '写入演示账号与演示卷。'
-        Invoke-Checked -Exe $pnpmCmd -Arguments @('--filter', '@satmock/db', 'db:seed') -What '初始数据'
+        $countSql = Join-Path $ProjectRoot '.scratch\count-users.sql'
+        [IO.File]::WriteAllText($countSql, 'SELECT count(*) FROM "User";' + "`r`n", $Utf8NoBom)
+        $env:PGPASSWORD = $dbPassword
+        try {
+            $userCount = [string](& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -U satmock -h 127.0.0.1 -p 5432 -d satmock -t -A -f $countSql)
+        }
+        finally {
+            Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+        }
+        if ($userCount.Trim() -eq '0') {
+            Write-Host '写入演示账号与演示卷。'
+            Invoke-Checked -Exe $pnpmCmd -Arguments @('--filter', '@satmock/db', 'db:seed') -What '初始数据'
 
-        Write-Host '导入题库。'
-        Invoke-Checked -Exe $pnpmCmd -Arguments @('import:legacy', 'data/legacy/questions-4075-11.jsonl', '--label', 'Digital SAT Prep Test 1 / Module 1 (Routing)', '--commit') -What '导入 Module 1'
-        Invoke-Checked -Exe $pnpmCmd -Arguments @('import:legacy', 'data/legacy/questions.jsonl', '--label', 'Digital SAT Prep Test 1 / Module 3 (Harder)', '--commit') -What '导入 Module 3'
+            Write-Host '导入题库。'
+            Invoke-Checked -Exe $pnpmCmd -Arguments @('import:legacy', 'data/legacy/questions-4075-11.jsonl', '--label', 'Digital SAT Prep Test 1 / Module 1 (Routing)', '--commit') -What '导入 Module 1'
+            Invoke-Checked -Exe $pnpmCmd -Arguments @('import:legacy', 'data/legacy/questions.jsonl', '--label', 'Digital SAT Prep Test 1 / Module 3 (Harder)', '--commit') -What '导入 Module 3'
+        }
+        else {
+            Write-Host "数据库已有 $($userCount.Trim()) 个账号，跳过初始数据。"
+        }
     }
 }
 finally {
