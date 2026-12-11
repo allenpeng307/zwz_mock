@@ -1,0 +1,173 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma, type Question } from '@satmock/db';
+import {
+  AnswerKeySchema,
+  ChoiceSchema,
+  type QuestionInput,
+  type QuestionListItem,
+  type QuestionListQuery,
+  type QuestionListResponse,
+  type QuestionRecord,
+  type QuestionStatus,
+  type SkillDomain,
+} from '@satmock/contracts';
+import { z } from 'zod';
+import { ApiException } from '../../common/api-error';
+import { PrismaService } from '../../common/prisma.service';
+import { sanitizeRichHtml, toPlainText } from '../../common/rich-text';
+
+const ChoicesSchema = z.array(ChoiceSchema).length(4);
+
+function toRecord(row: Question): QuestionRecord {
+  return {
+    id: row.id,
+    externalId: row.externalId,
+    type: row.type,
+    status: row.status,
+    passageHtml: row.passageHtml,
+    stemHtml: row.stemHtml,
+    choices: ChoicesSchema.parse(row.choices),
+    answerKey: AnswerKeySchema.parse(row.answerKey),
+    explanationHtml: row.explanationHtml,
+    skillDomain: row.skillDomain as SkillDomain,
+    skillSub: row.skillSub,
+    difficulty: row.difficulty,
+    sourceNote: row.sourceNote,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toListItem(
+  row: Question & { stat?: { exposureCount: number; correctCount: number; avgTimeMs: number | null; computedAt: Date } | null }
+): QuestionListItem {
+  return {
+    id: row.id,
+    externalId: row.externalId,
+    status: row.status,
+    skillDomain: row.skillDomain as SkillDomain,
+    skillSub: row.skillSub,
+    difficulty: row.difficulty,
+    sourceNote: row.sourceNote,
+    stemPreview: row.stemPlain.slice(0, 120),
+    hasPassage: row.passageHtml !== null,
+    stat: row.stat
+      ? {
+          questionId: row.id,
+          exposureCount: row.stat.exposureCount,
+          correctCount: row.stat.correctCount,
+          avgTimeMs: row.stat.avgTimeMs,
+          computedAt: row.stat.computedAt.toISOString(),
+        }
+      : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+@Injectable()
+export class QuestionService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(query: QuestionListQuery): Promise<QuestionListResponse> {
+    const where: Prisma.QuestionWhereInput = {};
+    if (query.status) where.status = query.status;
+    if (query.skillDomain) where.skillDomain = query.skillDomain;
+    if (query.difficulty) where.difficulty = query.difficulty;
+    if (query.ids) {
+      const ids = query.ids
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0);
+      where.id = { in: ids };
+    }
+    if (query.keyword) {
+      where.OR = [
+        { stemPlain: { contains: query.keyword, mode: 'insensitive' } },
+        { skillSub: { contains: query.keyword, mode: 'insensitive' } },
+        { externalId: { contains: query.keyword, mode: 'insensitive' } },
+      ];
+    }
+
+    const [total, rows] = await this.prisma.client.$transaction([
+      this.prisma.client.question.count({ where }),
+      this.prisma.client.question.findMany({
+        where,
+        include: { stat: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+    ]);
+
+    return {
+      items: rows.map(toListItem),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async detail(id: string): Promise<QuestionRecord> {
+    const row = await this.prisma.client.question.findUnique({ where: { id } });
+    if (!row) {
+      throw new ApiException('NOT_FOUND', '题目不存在', 404);
+    }
+    return toRecord(row);
+  }
+
+  async create(input: QuestionInput, createdById: string): Promise<QuestionRecord> {
+    const row = await this.prisma.client.question.create({
+      data: { ...this.toData(input), createdById },
+    });
+    return toRecord(row);
+  }
+
+  async update(id: string, input: QuestionInput): Promise<QuestionRecord> {
+    const existing = await this.prisma.client.question.findUnique({ where: { id } });
+    if (!existing) {
+      throw new ApiException('NOT_FOUND', '题目不存在', 404);
+    }
+    const row = await this.prisma.client.question.update({
+      where: { id },
+      data: this.toData(input),
+    });
+    return toRecord(row);
+  }
+
+  async updateStatus(id: string, status: QuestionStatus): Promise<QuestionRecord> {
+    const existing = await this.prisma.client.question.findUnique({ where: { id } });
+    if (!existing) {
+      throw new ApiException('NOT_FOUND', '题目不存在', 404);
+    }
+    const row = await this.prisma.client.question.update({ where: { id }, data: { status } });
+    return toRecord(row);
+  }
+
+  private toData(input: QuestionInput) {
+    const passageHtml = input.passageHtml ? sanitizeRichHtml(input.passageHtml) : null;
+    const stemHtml = sanitizeRichHtml(input.stemHtml);
+    const choices = input.choices.map((choice) => ({
+      key: choice.key,
+      html: sanitizeRichHtml(choice.html),
+    }));
+
+    return {
+      type: input.type,
+      status: input.status,
+      passageHtml,
+      passagePlain: toPlainText(passageHtml),
+      stemHtml,
+      stemPlain: toPlainText(stemHtml),
+      choices: choices as unknown as Prisma.InputJsonValue,
+      answerKey: {
+        type: 'single_choice',
+        correct: input.answerKey.correct,
+      } as unknown as Prisma.InputJsonValue,
+      explanationHtml: input.explanationHtml ? sanitizeRichHtml(input.explanationHtml) : null,
+      skillDomain: input.skillDomain,
+      skillSub: input.skillSub ?? null,
+      difficulty: input.difficulty ?? null,
+      sourceNote: input.sourceNote ?? null,
+    };
+  }
+}

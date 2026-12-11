@@ -1,0 +1,19 @@
+{
+  "name": "SAT 模考系统",
+  "short_name": "SAT 模考",
+  "description": "诊断性练习用的 SAT 模考系统，支持离线作答",
+  "start_url": "/student",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f2937",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+.rich-content p {
+  margin: 0 0 0.75em;
+}
+
+.rich-content p:last-child {
+  margin-bottom: 0;
+}
+
+.rich-content sub,
+.rich-content sup {
+  font-size: 0.75em;
+}
+
+.rich-content table {
+  border-collapse: collapse;
+}
+
+.rich-content th,
+.rich-content td {
+  border: 1px solid #d9d9d9;
+  padding: 4px 8px;
+}
+
+.rich-content img {
+  max-width: 100%;
+}
+
+.rich-content.eliminated,
+.rich-content.eliminated p,
+.rich-content.eliminated li,
+.rich-content.eliminated td,
+.rich-content.eliminated th {
+  text-decoration-line: line-through;
+  text-decoration-skip-ink: none;
+}

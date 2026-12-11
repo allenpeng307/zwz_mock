@@ -1,0 +1,44 @@
+{
+  "name": "satmock",
+  "version": "0.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "dev:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1",
+    "dev:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-stop.ps1",
+    "accept:m0": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-m0.ps1",
+    "accept:m1": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-m1.ps1",
+    "accept:m2": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-m2.ps1",
+    "accept:m3": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-m3.ps1",
+    "accept:m4": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-m4.ps1",
+    "accept:offline": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-offline.ps1",
+    "accept:archive": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-archive.ps1",
+    "check:offline": "node tools/offline-browser-check.mjs",
+    "check:archive": "node tools/exam-archive-browser-check.mjs",
+    "accept:pause": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-pause.ps1",
+    "reset-db": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/reset-db.ps1",
+    "pg:bootstrap": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pg-bootstrap.ps1",
+    "pg:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pg-start.ps1",
+    "pg:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pg-stop.ps1",
+    "db:reset": "pnpm --filter @satmock/db db:reset",
+    "db:seed": "pnpm --filter @satmock/db db:seed",
+    "api:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/api-smoke.ps1",
+    "inspect": "node tools/inspect-jsonl.mjs",
+    "user:create": "tsx tools/create-user.ts",
+    "import:legacy": "tsx tools/import-legacy-jsonl.ts"
+  },
+  "devDependencies": {
+    "@satmock/contracts": "workspace:*",
+    "@satmock/db": "workspace:*",
+    "@types/node": "^22.10.0",
+    "@types/sanitize-html": "^2.13.0",
+    "sanitize-html": "^2.13.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.7.0",
+    "zod": "^4.0.0"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@satmock/db",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "pnpm prisma:generate && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prisma:generate": "dotenv -e ../../.env -- prisma generate --schema prisma/schema.prisma",
+    "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev --schema prisma/schema.prisma",
+    "db:reset": "dotenv -e ../../.env -- prisma migrate reset --force --skip-generate --skip-seed --schema prisma/schema.prisma",
+    "db:seed": "dotenv -e ../../.env -- tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.2.0",
+    "@satmock/contracts": "workspace:*",
+    "dotenv": "^16.4.5",
+    "sanitize-html": "^2.13.0"
+  },
+  "devDependencies": {
+    "@types/sanitize-html": "^2.13.0",
+    "dotenv-cli": "^8.0.0",
+    "prisma": "^6.2.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,353 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  SPR
+}
+
+enum QuestionStatus {
+  DRAFT
+  ACTIVE
+  FLAGGED
+  RETIRED
+}
+
+enum ExamStatus {
+  DRAFT
+  READY
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  VOID
+}
+
+enum SkillDomain {
+  RW_INFORMATION_AND_IDEAS
+  RW_CRAFT_AND_STRUCTURE
+  RW_EXPRESSION_OF_IDEAS
+  RW_STANDARD_ENGLISH_CONVENTIONS
+  MATH_ALGEBRA
+  MATH_ADVANCED_MATH
+  MATH_PROBLEM_SOLVING_AND_DATA_ANALYSIS
+  MATH_GEOMETRY_AND_TRIGONOMETRY
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  role               Role
+  username           String     @unique
+  passwordHash       String
+  displayName        String
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(false)
+  createdAt          DateTime   @default(now())
+  lastLoginAt        DateTime?
+  failedLoginCount   Int        @default(0)
+
+  attempts      Attempt[]
+  rosterEntries ExamRoster[]
+
+  @@index([role, status])
+}
+
+model Question {
+  id              String         @id @default(cuid())
+  externalId      String?        @unique
+  type            QuestionType   @default(SINGLE_CHOICE)
+  status          QuestionStatus @default(DRAFT)
+  passageHtml     String?
+  passagePlain    String?
+  stemHtml        String
+  stemPlain       String
+  choices         Json
+  answerKey       Json
+  explanationHtml String?
+  skillDomain     SkillDomain
+  skillSub        String?
+  difficulty      Int?
+  sourceNote      String?
+  importBatchId   String?
+  // 题目在真题卷中的归属与原始题号，人工录入的题目为空
+  sourceModuleId    String?
+  sourceOrder       Int?
+  // 原题库自带的统计，只作参照，与 QuestionStat 记录的我们自己的作答数据分开存放
+  refCorrectRate    Int?
+  refSampleSize     Int?
+  refDiscrimination Float?
+  createdById     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  sourceModule    SourceModule? @relation(fields: [sourceModuleId], references: [id])
+  images          QuestionImage[]
+  moduleQuestions ExamModuleQuestion[]
+  answers         AttemptAnswer[]
+  events          ResponseEvent[]
+  stat            QuestionStat?
+
+  @@index([type, status])
+  @@index([skillDomain])
+  @@index([sourceModuleId, sourceOrder])
+}
+
+model SourceExam {
+  id         String   @id @default(cuid())
+  // 旧题库的考号 id，如 4075
+  externalId String   @unique
+  title      String
+  // 来源系列，如 Digital SAT Prep Test
+  series     String?
+  category   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  modules SourceModule[]
+
+  @@index([series])
+}
+
+model SourceModule {
+  id            String @id @default(cuid())
+  sourceExamId  String
+  // 旧题库的 module id（inclz2），如 13
+  externalKey   String
+  subject       String
+  title         String
+  orderIndex    Int
+  questionCount Int
+  // 该 module 在旧题库里的全组统计，导入后原样展示
+  refCorrectRate    Int?
+  refMedianScore    Int?
+  refDiscrimination Float?
+  refLevel          Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sourceExam SourceExam @relation(fields: [sourceExamId], references: [id], onDelete: Cascade)
+  questions  Question[]
+
+  @@unique([sourceExamId, externalKey])
+  @@index([sourceExamId, orderIndex])
+}
+
+model QuestionImage {
+  questionId String
+  // 存储文件名，按内容哈希命名，同一张图被多题引用时只存一份
+  file       String
+  md5        String
+  ext        String
+  byteSize   Int
+  // 图片出现在题目的哪个位置：content / readingMaterial / option / contentPic / titlePic
+  field      String
+  sourceUrl  String?
+  createdAt  DateTime @default(now())
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, file])
+  @@index([md5])
+}
+
+model ImportBatch {
+  id           String   @id @default(cuid())
+  sourceFile   String
+  sourceLabel  String?
+  totalCount   Int
+  importedCount Int
+  skippedCount Int
+  errorCount   Int
+  createdAt    DateTime @default(now())
+}
+
+model Exam {
+  id                String     @id @default(cuid())
+  title             String
+  // 题库页「来源」树的分组标签，如 机考合集 / 高阶模拟题库 A
+  sourceLabel       String     @default("未分类")
+  status            ExamStatus @default(DRAFT)
+  code              String?    @unique
+  draftJson         Json?
+  showResult        Boolean    @default(false)
+  showCorrectAnswer Boolean    @default(false)
+  showExplanation   Boolean    @default(false)
+  pauseOnExit       Boolean    @default(true)
+  publishedAt       DateTime?
+  reportPublishedAt DateTime?
+  // 归档后不出现在默认列表，短码不再接受新的入场；已有答卷与报告仍可查看
+  archivedAt        DateTime?
+  createdById       String
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  sections ExamSection[]
+  roster   ExamRoster[]
+  attempts Attempt[]
+
+  @@index([status])
+  @@index([archivedAt])
+  @@index([sourceLabel])
+}
+
+model ExamSection {
+  id         String @id @default(cuid())
+  examId     String
+  title      String
+  orderIndex Int
+
+  exam    Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  modules ExamModule[]
+
+  @@unique([examId, orderIndex])
+}
+
+model ExamModule {
+  id          String  @id @default(cuid())
+  sectionId   String
+  title       String
+  orderIndex  Int
+  durationSec Int
+  allowReview Boolean @default(true)
+  // 不计时练习模式：没有截止时间，学生自行决定何时结束模块
+  timed       Boolean @default(true)
+
+  section   ExamSection          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  questions ExamModuleQuestion[]
+
+  @@unique([sectionId, orderIndex])
+}
+
+model ExamModuleQuestion {
+  id         String @id @default(cuid())
+  moduleId   String
+  questionId String
+  orderIndex Int
+
+  module   ExamModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  question Question   @relation(fields: [questionId], references: [id])
+
+  @@unique([moduleId, orderIndex])
+  @@index([questionId])
+}
+
+model ExamRoster {
+  examId    String
+  studentId String
+  addedAt   DateTime @default(now())
+
+  exam    Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([examId, studentId])
+}
+
+model Attempt {
+  id            String        @id @default(cuid())
+  examId        String
+  studentId     String
+  status        AttemptStatus @default(IN_PROGRESS)
+  startedAt     DateTime      @default(now())
+  submittedAt   DateTime?
+  lastProgressAt DateTime?
+  rawScore      Int?
+  maxScore      Int?
+  perSection    Json?
+  snapshot      Json
+  anomalyFlags  String[]      @default([])
+  voidedReason  String?
+
+  exam          Exam                  @relation(fields: [examId], references: [id])
+  student       User                  @relation(fields: [studentId], references: [id])
+  moduleStates  AttemptModuleState[]
+  answers       AttemptAnswer[]
+  events        ResponseEvent[]
+
+  @@unique([examId, studentId])
+  @@index([examId, status])
+  @@index([studentId, startedAt])
+}
+
+model AttemptModuleState {
+  attemptId     String
+  moduleId      String
+  status        String    @default("PENDING")
+  startedAt     DateTime?
+  deadlineEpoch BigInt?
+  pausedAt      DateTime?
+  // 该模块累计暂停时长，离线期间的暂停也计入（见 12 章第 4 节）
+  pausedTotalMs Int       @default(0)
+  submittedAt   DateTime?
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@id([attemptId, moduleId])
+}
+
+model AttemptAnswer {
+  attemptId   String
+  questionId  String
+  choiceKey   String?
+  flagged     Boolean @default(false)
+  changeCount Int     @default(0)
+  updatedAt   DateTime @updatedAt
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@id([attemptId, questionId])
+  @@index([questionId])
+}
+
+model ResponseEvent {
+  id              BigInt   @id @default(autoincrement())
+  attemptId       String
+  seq             Int
+  type            String
+  moduleId        String?
+  questionId      String?
+  payload         Json?
+  clientElapsedMs Int?
+  serverRecvAt    DateTime @default(now())
+
+  attempt  Attempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question? @relation(fields: [questionId], references: [id])
+
+  @@unique([attemptId, seq])
+  @@index([attemptId, type])
+  @@index([questionId, type])
+}
+
+model QuestionStat {
+  questionId    String   @id
+  exposureCount Int      @default(0)
+  correctCount  Int      @default(0)
+  avgTimeMs     Int?
+  computedAt    DateTime @default(now())
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

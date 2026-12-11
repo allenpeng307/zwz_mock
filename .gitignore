@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.tmp/
+.scratch/
+.playwright-cli/
+logs/
+data/uploads/
+app-prod/
+backup/
+tools/downloads/
+*.log
+.env
+*.tsbuildinfo
