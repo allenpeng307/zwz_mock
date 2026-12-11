@@ -8,6 +8,9 @@ data/uploads/
 app-prod/
 backup/
 tools/downloads/
+tools/nginx/
+tools/nssm/
+tools/cloudflared/
 *.log
 .env
 *.tsbuildinfo

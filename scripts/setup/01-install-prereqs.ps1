@@ -145,22 +145,22 @@ $dbPassword = $secrets['SATMOCK_DB_PASSWORD']
 
 $env:PGPASSWORD = $secrets['POSTGRES_SUPERUSER_PASSWORD']
 try {
-    $roleExists = [string](Invoke-Psql -Database 'postgres' -SqlFile $checkRoleSql -TupleOnly)
-    if ($roleExists.Trim() -eq '1') {
+    $roleExists = Invoke-Psql -Database 'postgres' -SqlFile $checkRoleSql -TupleOnly
+    if ("$roleExists".Trim() -eq '1') {
         Invoke-Psql -Database 'postgres' -SqlFile $alterRoleSql | Out-Null
     }
     else {
         Invoke-Psql -Database 'postgres' -SqlFile $createRoleSql | Out-Null
     }
 
-    $dbExists = [string](Invoke-Psql -Database 'postgres' -SqlFile $checkDbSql -TupleOnly)
-    if ($dbExists.Trim() -ne '1') {
+    $dbExists = Invoke-Psql -Database 'postgres' -SqlFile $checkDbSql -TupleOnly
+    if ("$dbExists".Trim() -ne '1') {
         Invoke-Psql -Database 'postgres' -SqlFile $createDbSql | Out-Null
     }
     Invoke-Psql -Database 'satmock' -SqlFile $utcSql | Out-Null
-    $verify = [string](Invoke-Psql -Database 'satmock' -SqlFile $verifySql -TupleOnly)
-    if ($verify.Trim() -ne 'satmock|UTC') {
-        throw "数据库时区检查失败，实际值：$($verify.Trim())"
+    $verify = Invoke-Psql -Database 'satmock' -SqlFile $verifySql -TupleOnly
+    if ("$verify".Trim() -ne 'satmock|UTC') {
+        throw "数据库时区检查失败，实际值：$("$verify".Trim())"
     }
     Write-Host '数据库 satmock 就绪，时区 UTC。'
 }
@@ -219,8 +219,14 @@ if (-not (Test-Path $nginxExe)) {
 }
 if (-not (Test-Path $nginxExe)) { throw "Nginx 解压后仍未找到 $nginxExe" }
 Copy-Item -Force (Join-Path $PSScriptRoot 'nginx.conf') (Join-Path $NginxDir 'conf\nginx.conf')
-& $nginxExe -t
-if ($LASTEXITCODE -ne 0) { throw 'Nginx 配置检查失败' }
+Push-Location $NginxDir
+try {
+    & $nginxExe -t
+    if ($LASTEXITCODE -ne 0) { throw 'Nginx 配置检查失败' }
+}
+finally {
+    Pop-Location
+}
 
 powercfg /change standby-timeout-ac 0
 powercfg /change hibernate-timeout-ac 0

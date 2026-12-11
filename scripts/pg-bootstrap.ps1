@@ -47,13 +47,13 @@ if ($LASTEXITCODE -ne 0) {
 $psql = Join-Path $PgHome 'bin\psql.exe'
 
 $RoleExists = & $psql -h 127.0.0.1 -p $Port -U postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='satmock'"
-if ($RoleExists.Trim() -ne '1') {
+if ("$RoleExists".Trim() -ne '1') {
     Write-Host 'Creating role satmock ...'
     & $psql -h 127.0.0.1 -p $Port -U postgres -c "CREATE ROLE satmock LOGIN PASSWORD 'satmock' CREATEDB" | Out-Null
 }
 
 $DbExists = & $psql -h 127.0.0.1 -p $Port -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='satmock'"
-if ($DbExists.Trim() -ne '1') {
+if ("$DbExists".Trim() -ne '1') {
     Write-Host 'Creating database satmock ...'
     & $psql -h 127.0.0.1 -p $Port -U postgres -c "CREATE DATABASE satmock OWNER satmock ENCODING 'UTF8'" | Out-Null
 }

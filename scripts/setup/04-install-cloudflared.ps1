@@ -17,9 +17,14 @@ Assert-Admin
 if (-not (Test-Path $CloudflaredExe)) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $CloudflaredExe) | Out-Null
     Write-Host '正在下载 cloudflared ...'
-    Invoke-WebRequest -Uri 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile $CloudflaredExe -UseBasicParsing
+    # 官方 release 从 GitHub 的下载 CDN 取包，本机直连经常被中断，改用 GitHub 代理镜像，下载后校验数字签名。
+    Invoke-WebRequest -Uri 'https://gh-proxy.com/https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe' -OutFile $CloudflaredExe -UseBasicParsing
 }
 if (-not (Test-Path $CloudflaredExe)) { throw "缺少 cloudflared：$CloudflaredExe" }
+$signature = Get-AuthenticodeSignature $CloudflaredExe
+if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Cloudflare') {
+    throw "cloudflared 数字签名校验失败：$($signature.Status)"
+}
 if (-not (Test-Path $TokenFile)) { throw "缺少隧道令牌：$TokenFile" }
 
 $token = (Get-Content $TokenFile -Raw).Trim()
