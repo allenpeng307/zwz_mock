@@ -1,6 +1,6 @@
 # 05 · 服务端架构与 API 契约
 
-> NestJS + Prisma + PostgreSQL。所有接口前缀 `/api/v1`。
+> NestJS + Prisma + PostgreSQL。所有接口前缀 `/api`（见 `apps/api/src/main.ts`）。
 > 无 Redis、无消息队列、无对象存储。10 人并发下这些都是负担而非收益。
 
 ---
