@@ -13,15 +13,9 @@ function Stop-ProcessOnPort {
     }
 }
 
-$apiStopped = $false
-Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
-    Where-Object { $_.CommandLine -match 'dist[\\/]main\.js' } |
-    ForEach-Object {
-        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-        $apiStopped = $true
-    }
-
-if ($apiStopped) {
+$apiRunning = netstat -ano | Select-String ':3000\s+.*LISTENING'
+if ($apiRunning) {
+    Stop-ProcessOnPort -Port 3000
     Write-Host 'API stopped'
 }
 else {

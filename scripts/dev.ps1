@@ -37,9 +37,7 @@ function Stop-ProcessOnPort {
 }
 
 function Stop-ApiProcess {
-    Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
-        Where-Object { $_.CommandLine -match 'dist[\\/]main\.js' } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Stop-ProcessOnPort -Port $apiPort
 }
 
 function Wait-ForHttp {
