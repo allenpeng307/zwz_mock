@@ -97,10 +97,13 @@ $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfil
 $trigger = New-ScheduledTaskTrigger -Daily -At '03:30'
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 Register-ScheduledTask -TaskName 'SATMock Backup' -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null
+$backupTask = Get-ScheduledTask -TaskName 'SATMock Backup' -ErrorAction SilentlyContinue
+if (-not $backupTask) { throw '备份计划任务注册后查询不到，请检查任务计划程序' }
+if ($backupTask.State -eq 'Disabled') { throw '备份计划任务已注册但处于禁用状态' }
 
 Write-Host ''
 Write-Host '服务注册完成。' -ForegroundColor Green
 Write-Host "  SATMockAPI    $((Get-Service SATMockAPI).Status)  http://127.0.0.1:3001/api/health"
 Write-Host "  SATMockWeb    $((Get-Service SATMockWeb).Status)  http://127.0.0.1/"
-Write-Host "  备份任务      SATMock Backup，每日 03:30，输出到 $ProjectRoot\backup"
+Write-Host "  备份任务      $($backupTask.TaskName) / $($backupTask.State)，每日 03:30，输出到 $ProjectRoot\backup"
 Write-Host "  健康响应      $($health.Content)"
