@@ -174,7 +174,7 @@ export function ExamEntryPage() {
             <Input
               size="large"
               value={code}
-              placeholder="例如 EXAM27"
+              placeholder="输入 6 位试卷短码"
               onChange={(event) => setCode(event.target.value)}
               onPressEnter={() => void lookup()}
             />

@@ -272,7 +272,7 @@ async function main() {
 
     await evaluate(`(() => {
       const button = [...document.querySelectorAll('button')].find(
-        (item) => item.querySelector('span')?.textContent.trim() === 'A.'
+        (item) => item.textContent.trim() === 'first'
       );
       button?.click();
       return Boolean(button);
@@ -339,7 +339,7 @@ async function main() {
 
     await evaluate(`(() => {
       const button = [...document.querySelectorAll('button')].find(
-        (item) => item.querySelector('span')?.textContent.trim() === 'C.'
+        (item) => item.textContent.trim() === 'third'
       );
       button?.click();
       return Boolean(button);

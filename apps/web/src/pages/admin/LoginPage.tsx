@@ -42,16 +42,12 @@ export function LoginPage() {
         <Typography.Paragraph type="secondary" className="!mb-6">
           {isAdminEntry ? '教师登录' : '学生登录'}
         </Typography.Paragraph>
-        <Form<LoginValues>
-          layout="vertical"
-          onFinish={onFinish}
-          initialValues={{ username: isAdminEntry ? 'teacher' : '' }}
-        >
+        <Form<LoginValues> layout="vertical" onFinish={onFinish}>
           <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
-            <Input autoComplete="username" placeholder={isAdminEntry ? 'teacher' : 'stu01'} />
+            <Input autoComplete="username" placeholder="请输入用户名" />
           </Form.Item>
           <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
-            <Input.Password autoComplete="current-password" placeholder="demo1234" />
+            <Input.Password autoComplete="current-password" placeholder="请输入登录密码" />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={submitting}>
             登录

@@ -77,6 +77,7 @@ export type SubmittedAnswer = z.infer<typeof SubmittedAnswerSchema>;
 export const AttemptQuestionsResponseSchema = z.strictObject({
   attemptId: z.string(),
   examTitle: z.string(),
+  examCode: z.string().nullable(),
   status: z.enum(ATTEMPT_STATUSES),
   serverNowMs: z.number().int(),
   startedAtMs: z.number().int(),

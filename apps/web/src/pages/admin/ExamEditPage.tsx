@@ -661,7 +661,7 @@ export function ExamEditPage() {
                   value={rosterText}
                   disabled={isArchived}
                   onChange={(event) => setRosterText(event.target.value)}
-                  placeholder="填写学生用户名，支持空格、逗号或换行分隔，例如 stu01 stu02"
+                  placeholder="输入学生用户名，多个用空格、逗号或换行分隔"
                 />
                 <Button loading={importing} disabled={isArchived} onClick={() => void importRoster()}>
                   导入名单

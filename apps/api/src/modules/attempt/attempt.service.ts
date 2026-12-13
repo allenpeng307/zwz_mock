@@ -87,6 +87,7 @@ export class AttemptService {
     return AttemptQuestionsResponseSchema.parse({
       attemptId: attempt.id,
       examTitle: attempt.exam.title,
+      examCode: attempt.exam.code,
       status: attempt.status,
       serverNowMs: nowMs,
       startedAtMs: attempt.startedAt.getTime(),
@@ -630,7 +631,7 @@ export class AttemptService {
   private async loadAttempt(attemptId: string, studentId: string) {
     const attempt = await this.prisma.client.attempt.findUnique({
       where: { id: attemptId },
-      include: { exam: { select: { title: true } } },
+      include: { exam: { select: { title: true, code: true } } },
     });
     if (!attempt) {
       throw new ApiException('NOT_FOUND', '答卷不存在', 404);

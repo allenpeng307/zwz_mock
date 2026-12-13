@@ -32,6 +32,8 @@ export type AttemptRecord = {
   attemptId: string;
   schemaVersion: number;
   examTitle: string;
+  // 旧本地记录没有这个字段，读取时按 null 处理
+  examCode?: string | null;
   pauseOnExit: boolean;
   startedAtMs: number;
   sections: SnapshotSection[];
@@ -135,6 +137,7 @@ export function createRecord(
     attemptId: response.attemptId,
     schemaVersion: LOCAL_SCHEMA_VERSION,
     examTitle: response.examTitle,
+    examCode: response.examCode,
     pauseOnExit: response.pauseOnExit,
     startedAtMs: response.startedAtMs,
     sections: response.sections,
@@ -196,6 +199,7 @@ export function mergeServerResponse(
   return {
     ...record,
     examTitle: response.examTitle,
+    examCode: response.examCode,
     pauseOnExit: response.pauseOnExit,
     startedAtMs: response.startedAtMs,
     sections: response.sections,

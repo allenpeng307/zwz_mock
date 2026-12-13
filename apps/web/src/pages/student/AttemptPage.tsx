@@ -1,6 +1,6 @@
 import { CloseOutlined, DownOutlined } from '@ant-design/icons';
 import type { ChoiceKey, SubmitResult } from '@satmock/contracts';
-import { Alert, Button, Card, Modal, Popover, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Modal, Popover, Progress, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AttemptQuestionCard } from '../../components/AttemptQuestionCard';
@@ -59,9 +59,14 @@ export function AttemptPage() {
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   // 排除选项是本机临时状态，不写答卷也不上报
   const [eliminated, setEliminated] = useState<Record<string, ChoiceKey[]>>({});
+  const [bootStage, setBootStage] = useState<'cache' | 'download' | 'prepare'>('cache');
+  const [bootElapsedMs, setBootElapsedMs] = useState(0);
+  const [bootNonce, setBootNonce] = useState(0);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   const recordRef = useRef<AttemptRecord | null>(null);
-  const bootedRef = useRef(false);
+  const syncStartedRef = useRef(false);
   const lastViewRef = useRef<string | null>(null);
 
   const applyRecord = useCallback((updater: (current: AttemptRecord) => AttemptRecord) => {
@@ -119,35 +124,48 @@ export function AttemptPage() {
   );
 
   useEffect(() => {
-    if (!id || bootedRef.current) return;
-    bootedRef.current = true;
+    if (!id) return;
+    let cancelled = false;
+    const startedAtMs = Date.now();
+    setLoading(true);
+    setBootError(null);
+    setBootStage('cache');
+    setBootElapsedMs(0);
+    const tickTimer = window.setInterval(() => {
+      if (!cancelled) setBootElapsedMs(Date.now() - startedAtMs);
+    }, 250);
 
     void (async () => {
-      const cached = await readAttempt(id);
-      // 关闭页面时暂停时间戳优先从同步写入的标记里补回来，再按暂停时长延长截止时间
-      let restored = cached;
-      if (restored) {
-        const marker = readPauseMarker(id);
-        if (restored.pausedAtMs === null && marker !== null) {
-          restored = { ...restored, pausedAtMs: marker.pausedAtMs };
-        }
-        if (restored.pausedAtMs !== null) {
-          restored = resumeAt(restored, Date.now());
-          clearPauseMarker(id);
-          await writeAttempt(restored);
-        }
-        recordRef.current = restored;
-        setRecord(restored);
-      }
-
-      if (!navigator.onLine) {
-        if (!restored) setBootError('这台设备上没有本场考试的缓存，请连接网络后重新进入。');
-        setLoading(false);
-        if (restored) sync.start();
-        return;
-      }
-
       try {
+        const cached = await readAttempt(id);
+        if (cancelled) return;
+        // 关闭页面时暂停时间戳优先从同步写入的标记里补回来，再按暂停时长延长截止时间
+        let restored = cached;
+        if (restored) {
+          const marker = readPauseMarker(id);
+          if (restored.pausedAtMs === null && marker !== null) {
+            restored = { ...restored, pausedAtMs: marker.pausedAtMs };
+          }
+          if (restored.pausedAtMs !== null) {
+            restored = resumeAt(restored, Date.now());
+            clearPauseMarker(id);
+            await writeAttempt(restored);
+          }
+          if (cancelled) return;
+          recordRef.current = restored;
+          setRecord(restored);
+        }
+
+        if (!navigator.onLine) {
+          if (!restored) setBootError('这台设备上没有本场考试的缓存，请连接网络后重新进入。');
+          setLoading(false);
+          if (restored && !syncStartedRef.current) {
+            syncStartedRef.current = true;
+            sync.start();
+          }
+          return;
+        }
+
         // 先把本地时间线推给服务端，避免离线期间仍在计时的模块被服务端惰性结算掉
         if (restored && restored.submittedAtMs === null && restored.currentModuleId) {
           try {
@@ -158,9 +176,14 @@ export function AttemptPage() {
           } catch (error) {
             console.warn('进入考试前的时间线同步失败，继续拉取服务端状态', error);
           }
+          if (cancelled) return;
         }
 
+        setBootStage('download');
         const response = await api.getAttemptQuestions(id);
+        if (cancelled) return;
+
+        setBootStage('prepare');
         const nowMs = Date.now();
         const merged = restored
           ? mergeServerResponse(restored, response, nowMs)
@@ -175,9 +198,16 @@ export function AttemptPage() {
           : prepared.record;
         recordRef.current = next;
         setRecord(next);
+        // 整套题目在这里落进 IndexedDB，之后刷新与断网都读本机这份
         await writeAttempt(next);
-        sync.start();
+        if (cancelled) return;
+        setLoading(false);
+        if (!syncStartedRef.current) {
+          syncStartedRef.current = true;
+          sync.start();
+        }
       } catch (error) {
+        if (cancelled) return;
         if (error instanceof ApiError && error.code === 'ALREADY_SUBMITTED') {
           setServerSubmitted(true);
         } else if (error instanceof ApiError && error.code === 'ATTEMPT_VOIDED') {
@@ -185,12 +215,32 @@ export function AttemptPage() {
         } else {
           reportApiError(error, '加载答卷失败');
           setBootError('无法加载答卷，请检查网络后重试。');
+          // 本机已经有缓存时继续按缓存作答，后台同步仍然要跑起来
+          if (recordRef.current && !syncStartedRef.current) {
+            syncStartedRef.current = true;
+            sync.start();
+          }
         }
-      } finally {
         setLoading(false);
       }
     })();
-  }, [id, sync]);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(tickTimer);
+    };
+  }, [id, sync, bootNonce]);
+
+  // 加载期间拦住刷新，避免反复刷新把整份题目重复下载
+  useEffect(() => {
+    if (!loading) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [loading]);
 
   useEffect(() => {
     if (!record || record.submittedAtMs !== null) return;
@@ -388,8 +438,91 @@ export function AttemptPage() {
     sync.submit();
   };
 
+  const leaveExam = () => {
+    const current = recordRef.current;
+    const nowMs = Date.now();
+    if (!current || current.submittedAtMs !== null) {
+      window.close();
+      return;
+    }
+    setLeaving(true);
+    applyRecord((latest) =>
+      appendEvent(
+        latest,
+        {
+          type: 'attempt_leave',
+          moduleId: latest.currentModuleId,
+          payload: { pauseOnExit: latest.pauseOnExit },
+        },
+        nowMs
+      )
+    );
+    if (current.pauseOnExit) {
+      const paused = pauseAt(recordRef.current ?? current, nowMs);
+      recordRef.current = paused;
+      setRecord(paused);
+      void writeAttempt(paused);
+      writePauseMarker(id, nowMs);
+      if (navigator.onLine) void api.pauseAttempt(id).catch(() => undefined);
+    }
+    sync.scheduleProgress();
+    void sync.flushEvents().finally(() => {
+      window.setTimeout(() => {
+        window.close();
+        // 浏览器拒绝关闭手工打开的标签页时回到学生首页
+        window.setTimeout(() => navigate('/student'), 600);
+      }, 150);
+    });
+  };
+
   if (loading && !record) {
-    return <Card loading>加载答卷</Card>;
+    const stageIndex = bootStage === 'cache' ? 0 : bootStage === 'download' ? 1 : 2;
+    const percent = stageIndex === 0 ? 20 : stageIndex === 1 ? 55 : 85;
+    const steps = ['读取本机缓存', '下载答题数据', '写入本机并准备界面'];
+    const slow = bootElapsedMs > 10_000;
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4">
+        <Card className="w-full max-w-xl">
+          <div className="space-y-4">
+            <div>
+              <Typography.Title level={4} className="!mb-1">
+                正在准备你的试卷
+              </Typography.Title>
+              <Typography.Paragraph type="secondary" className="!mb-0">
+                首次进入需要把整套题目下载到本机，之后刷新或断网都从本机读取。
+              </Typography.Paragraph>
+            </div>
+            <Progress percent={percent} status="active" showInfo={false} />
+            <ul className="space-y-1 text-sm">
+              {steps.map((label, index) => (
+                <li
+                  key={label}
+                  className={index <= stageIndex ? 'text-slate-900' : 'text-slate-400'}
+                >
+                  {index < stageIndex ? '已完成' : index === stageIndex ? '进行中' : '等待'} · {label}
+                </li>
+              ))}
+            </ul>
+            <Typography.Text type="secondary" className="text-xs">
+              已用 {Math.round(bootElapsedMs / 1000)} 秒。请不要反复刷新或关闭本页面，刷新会让下载从头开始。
+            </Typography.Text>
+            {slow ? (
+              <Alert
+                type="info"
+                showIcon
+                message="下载时间较长，通常说明网络不稳定。可以先等待，或点击下方按钮重新加载。"
+              />
+            ) : null}
+            <Space>
+              <Button type="primary" onClick={() => setBootNonce((value) => value + 1)}>
+                重新加载
+              </Button>
+              <Button onClick={() => navigate('/student')}>返回首页</Button>
+            </Space>
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   if (voided) {
@@ -464,7 +597,12 @@ export function AttemptPage() {
         <Card className="w-full max-w-xl" title="无法加载答卷">
           <Space direction="vertical" size={12}>
             <Typography.Text>{bootError ?? '请确认网络连接后重新进入考试。'}</Typography.Text>
-            <Button onClick={() => window.location.reload()}>重新加载</Button>
+            <Space>
+              <Button type="primary" onClick={() => setBootNonce((value) => value + 1)}>
+                重新加载
+              </Button>
+              <Button onClick={() => navigate('/student')}>返回首页</Button>
+            </Space>
           </Space>
         </Card>
       </div>
@@ -528,13 +666,26 @@ export function AttemptPage() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-white">
       <header className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-4 px-6 pb-2 pt-4">
-        <div className="flex min-w-0 items-center gap-2 pt-1">
-          <span className="truncate text-base font-semibold text-slate-900">{module.title}</span>
-          {online ? null : (
-            <Tag color="orange" className="m-0">
-              离线中
-            </Tag>
-          )}
+        <div className="flex min-w-0 flex-col gap-1 pt-1">
+          <span className="truncate text-xs font-medium text-slate-500">{record.examTitle}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-base font-semibold text-slate-900">{module.title}</span>
+            {record.examCode ? (
+              <Tag color="purple" className="m-0">
+                {record.examCode}
+              </Tag>
+            ) : null}
+            {record.pausedAtMs !== null ? (
+              <Tag color="gold" className="m-0">
+                已暂停
+              </Tag>
+            ) : null}
+            {online ? null : (
+              <Tag color="orange" className="m-0">
+                离线中
+              </Tag>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col items-center">
@@ -564,7 +715,7 @@ export function AttemptPage() {
           )}
         </div>
 
-        <div className="flex items-center justify-end pt-1">
+        <div className="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={() => setConfirmOpen(true)}
@@ -572,28 +723,17 @@ export function AttemptPage() {
           >
             交卷
           </button>
+          <button
+            type="button"
+            onClick={() => setLeaveOpen(true)}
+            className="rounded-full border border-slate-300 px-4 py-1.5 text-sm text-slate-700 transition hover:bg-slate-50"
+          >
+            离开
+          </button>
         </div>
       </header>
 
       <div className="border-b border-dashed border-slate-300" />
-
-      {untimed ? null : (
-        <div
-          className={`border-b px-4 py-2 text-sm xl:px-8 ${
-            record.pausedAtMs !== null
-              ? 'border-slate-200 bg-slate-50 text-slate-700'
-              : record.pauseOnExit
-                ? 'border-slate-200 bg-slate-50 text-slate-700'
-                : 'border-amber-200 bg-amber-50 text-amber-800'
-          }`}
-        >
-          {record.pausedAtMs !== null
-            ? '计时已暂停，回到本页面后继续。'
-            : record.pauseOnExit
-              ? '离开或关闭本页面会暂停计时，回来接着计时。'
-              : '严格计时：关闭或离开本页面后计时不会停止。'}
-        </div>
-      )}
 
       <div
         className={`grid min-h-0 flex-1 overflow-y-auto lg:overflow-hidden ${
@@ -764,6 +904,36 @@ export function AttemptPage() {
         {unanswered > 0
           ? `仍有 ${unanswered} 题未作答，交卷后不能修改。`
           : '所有题目均已作答，交卷后不能修改。'}
+      </Modal>
+
+      <Modal
+        title="离开考试"
+        open={leaveOpen}
+        onCancel={() => setLeaveOpen(false)}
+        onOk={leaveExam}
+        confirmLoading={leaving}
+        okText="确认离开"
+        cancelText="继续答题"
+        okButtonProps={{ danger: true }}
+      >
+        <div className="space-y-2">
+          {untimed ? (
+            <Typography.Text>
+              本模块不计时，离开后作答时长不受影响，下次进入从当前题目继续。
+            </Typography.Text>
+          ) : record.pauseOnExit ? (
+            <Typography.Text>
+              本套题设置为离开即暂停计时。确认离开后计时暂停，下次进入时从暂停处继续，剩余时间不会因为离场而减少。
+            </Typography.Text>
+          ) : (
+            <Typography.Text>
+              本套题为严格计时。确认离开后计时继续走，回来时剩余时间会相应减少，离场期间不会暂停。
+            </Typography.Text>
+          )}
+          <Typography.Paragraph type="secondary" className="!mb-0 text-xs">
+            离开动作会写入答卷事件记录，老师可在答卷详情中看到。
+          </Typography.Paragraph>
+        </div>
       </Modal>
     </div>
   );

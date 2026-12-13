@@ -347,6 +347,7 @@ model SystemSetting {
 | `flag_toggle` | `{value:true}` | 复查行为 |
 | `module_submit` | `{auto:false}` | 交卷时刻 |
 | `attempt_submit` | `{}` | 全场交卷 |
+| `attempt_leave` | `{pauseOnExit:true\|false}` | 学生主动离开，记录当时的计时模式 |
 
 **砍掉**：`window_blur` / `window_focus` / `clock_anomaly` / `strike_toggle` / `heartbeat`。
 
@@ -585,6 +586,9 @@ satmock/
 - 事件采集（本地队列，30 秒或 20 条 flush；断网时排队，联网补传）
 - 交卷接口（幂等）+ 服务端判分（只读快照）+ section 汇总；断网交卷进入本机队列并按间隔重试上传
 - 交卷确认页（列出未答题）
+- 首次进入的加载进度（读取本机缓存、下载答题数据、写入本机），失败可原地重试
+- 页头显示套卷名称、当前 module 名称与紫色短码标签
+- 离开按钮：按计时模式给出提示，确认后写入 `attempt_leave` 事件并关闭页面
 - PWA：manifest、Service Worker 外壳缓存、离线启动（12 章）
 
 **验收脚本 A（正常流程）**
@@ -755,6 +759,8 @@ satmock/
 | `contracts/src/question.ts` | `answerKey` / `choices` 结构 | 判分依据 |
 | `contracts/src/api.ts` | 全部请求响应 schema | 前后端唯一对接点 |
 | `prisma/schema.prisma` | 16 张表 | 改要写迁移 |
+
+追加而不改语义的情况例外：`AttemptQuestionsResponse.examCode`（页头显示短码）与事件类型 `attempt_leave`（离开记录）都是新增字段与新枚举值，历史快照与历史答卷不受影响。
 
 ---
 
