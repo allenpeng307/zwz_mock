@@ -24,7 +24,10 @@ export function LoginPage() {
       const result = await api.login(values.username, values.password);
       setSession(result.accessToken, result.user);
       const target =
-        result.user.role === 'STUDENT' ? '/student' : (from ?? '/admin/questions');
+        result.user.role === 'STUDENT'
+          ? '/student'
+          : (from ??
+            (result.user.role === 'ADMIN' ? '/admin/dashboard' : '/admin/questions'));
       navigate(target, { replace: true });
     } catch (error) {
       message.error(error instanceof ApiError ? error.message : '登录失败');

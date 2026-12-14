@@ -228,7 +228,7 @@ export function QuestionEditPage() {
       <Card title="预览" className="self-start xl:sticky xl:top-6">
         {preview.passageHtml?.trim() ? (
           <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
-            <HtmlPreview html={preview.passageHtml} />
+            <HtmlPreview html={preview.passageHtml} className="whitespace-pre-line" />
           </div>
         ) : null}
         <HtmlPreview html={preview.stemHtml ?? ''} />

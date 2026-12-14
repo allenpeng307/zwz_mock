@@ -27,11 +27,17 @@ New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existing) {
+    Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
     & $NssmExe stop $ServiceName | Out-Null
     Start-Sleep -Seconds 2
     & $NssmExe remove $ServiceName confirm | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "移除旧服务 $ServiceName 失败" }
 }
+
+# PostgreSQL 拒绝在管理员身份的账户下运行，服务账户用 NetworkService，并给数据目录访问权限
+$tmpRoot = Split-Path -Parent $PgData
+& icacls.exe $tmpRoot /grant '*S-1-5-20:(OI)(CI)M' /T | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "授予 NETWORK SERVICE 访问 $tmpRoot 失败" }
 
 $pgCtl = Join-Path $PgBin 'pg_ctl.exe'
 if (Test-Path (Join-Path $PgData 'postmaster.pid')) {
@@ -49,10 +55,15 @@ if ($LASTEXITCODE -ne 0) { throw "nssm install $ServiceName 失败" }
 & $NssmExe set $ServiceName AppRotateFiles 1 | Out-Null
 & $NssmExe set $ServiceName AppRotateBytes 10485760 | Out-Null
 & $NssmExe set $ServiceName Start SERVICE_AUTO_START | Out-Null
+& $NssmExe set $ServiceName ObjectName 'NT AUTHORITY\NetworkService' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "设置服务账户失败" }
 & $NssmExe set $ServiceName AppExit Default Restart | Out-Null
 & $NssmExe set $ServiceName AppRestartDelay 5000 | Out-Null
 & $NssmExe start $ServiceName | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "启动服务 $ServiceName 失败" }
+if ($LASTEXITCODE -ne 0) {
+    $err = Get-Content (Join-Path $LogDir 'devdb-err.log') -Tail 5 -ErrorAction SilentlyContinue
+    throw "启动服务 $ServiceName 失败：$($err -join ' ')`n请确认服务账户为 NetworkService 且 .tmp 目录可写。"
+}
 
 $ready = $false
 for ($attempt = 1; $attempt -le 30; $attempt++) {

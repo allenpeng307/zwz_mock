@@ -1,11 +1,14 @@
 import {
+  AdminOverviewSchema,
   ApiErrorSchema,
   AttemptListResponseSchema,
   AttemptQuestionsResponseSchema,
   AttemptReviewSchema,
   BankExamDetailSchema,
   BankListResponseSchema,
+  CreateTeacherRequestSchema,
   DeleteExamResponseSchema,
+  DeleteTeacherResponseSchema,
   EventsAckSchema,
   ExamDetailSchema,
   ExamEntryPreviewSchema,
@@ -24,6 +27,10 @@ import {
   StudentListResponseSchema,
   StudentSchema,
   SubmitResultSchema,
+  TeacherListResponseSchema,
+  TeacherSchema,
+  UpdateTeacherRequestSchema,
+  type AdminOverview,
   type AttemptQuestionsResponse,
   type AttemptReview,
   type BankQuery,
@@ -41,6 +48,12 @@ import {
   type StudentListQuery,
   type SubmitPayload,
   type SubmitResult,
+  type CreateTeacherRequest,
+  type DeleteTeacherResponse,
+  type Teacher,
+  type TeacherListQuery,
+  type TeacherListResponse,
+  type UpdateTeacherRequest,
   type UpdateExamReportSettingsRequest,
   type UpdateStudentRequest,
   type CreateStudentRequest,
@@ -187,6 +200,21 @@ export const api = {
 
   updateStudent: (id: string, dto: UpdateStudentRequest) =>
     request(`/students/${id}`, { method: 'PATCH', body: dto, schema: StudentSchema }),
+
+  adminOverview: (): Promise<AdminOverview> =>
+    request('/admin/overview', { schema: AdminOverviewSchema }),
+
+  listTeachers: (query: TeacherListQuery): Promise<TeacherListResponse> =>
+    request(`/teachers${toQueryString({ ...query })}`, { schema: TeacherListResponseSchema }),
+
+  createTeacher: (dto: CreateTeacherRequest): Promise<Teacher> =>
+    request('/teachers', { method: 'POST', body: dto, schema: TeacherSchema }),
+
+  updateTeacher: (id: string, dto: UpdateTeacherRequest): Promise<Teacher> =>
+    request(`/teachers/${id}`, { method: 'PATCH', body: dto, schema: TeacherSchema }),
+
+  deleteTeacher: (id: string): Promise<DeleteTeacherResponse> =>
+    request(`/teachers/${id}`, { method: 'DELETE', schema: DeleteTeacherResponseSchema }),
 
   listMyAttempts: () => request('/attempts/mine', { schema: MyAttemptListResponseSchema }),
 

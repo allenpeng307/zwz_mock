@@ -1,3 +1,4 @@
+import { MinusCircleOutlined, UndoOutlined } from '@ant-design/icons';
 import type { ChoiceKey, QuestionForStudent } from '@satmock/contracts';
 import { HtmlPreview } from './HtmlPreview';
 
@@ -26,7 +27,7 @@ export function AttemptQuestionCard({
     <div className={withPassage ? 'grid grid-cols-2 gap-8' : ''}>
       {withPassage ? (
         <div className="max-h-[62vh] overflow-y-auto pr-3 font-serif text-[17px] leading-8">
-          <HtmlPreview html={question.passageHtml ?? ''} />
+          <HtmlPreview html={question.passageHtml ?? ''} className="whitespace-pre-line" />
         </div>
       ) : null}
       <div>
@@ -59,19 +60,15 @@ export function AttemptQuestionCard({
                   <button
                     type="button"
                     aria-label={isEliminated ? `恢复选项 ${choice.key}` : `排除选项 ${choice.key}`}
+                    title={isEliminated ? '恢复选项' : '排除选项'}
                     onClick={() => onToggleEliminate(choice.key)}
-                    className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold transition ${
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-base transition ${
                       isEliminated
-                        ? 'border-slate-300 text-slate-400'
-                        : isSelected
-                          ? 'border-blue-600 text-blue-700'
-                          : 'border-slate-400 text-slate-700 hover:border-slate-600'
+                        ? 'border-blue-600 text-blue-700 hover:border-blue-700'
+                        : 'border-slate-400 text-slate-500 hover:border-slate-600'
                     }`}
                   >
-                    {choice.key}
-                    {isEliminated ? (
-                      <span className="pointer-events-none absolute left-1/2 top-1/2 h-px w-6 -translate-x-1/2 -translate-y-1/2 bg-slate-400" />
-                    ) : null}
+                    {isEliminated ? <UndoOutlined /> : <MinusCircleOutlined />}
                   </button>
                 ) : null}
               </div>

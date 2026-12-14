@@ -1,12 +1,24 @@
-import { LogoutOutlined, ProfileOutlined, ReadOutlined, TeamOutlined } from '@ant-design/icons';
+import {
+  DashboardOutlined,
+  LogoutOutlined,
+  ProfileOutlined,
+  ReadOutlined,
+  TeamOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
 import { Button, Layout, Menu, Space, Typography } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../lib/auth-store';
 
-const MENU_ITEMS = [
+const BASE_ITEMS = [
   { key: '/admin/questions', icon: <ReadOutlined />, label: '题库' },
   { key: '/admin/exams', icon: <ProfileOutlined />, label: '套题' },
   { key: '/admin/students', icon: <TeamOutlined />, label: '学生' },
+];
+
+const ADMIN_ITEMS = [
+  { key: '/admin/dashboard', icon: <DashboardOutlined />, label: '概览' },
+  { key: '/admin/teachers', icon: <UserSwitchOutlined />, label: '教师' },
 ];
 
 export function AdminLayout() {
@@ -15,7 +27,13 @@ export function AdminLayout() {
   const user = useAuthStore((state) => state.user);
   const clear = useAuthStore((state) => state.clear);
 
-  const selectedKey = MENU_ITEMS.find((item) => location.pathname.startsWith(item.key))?.key ?? '/admin/questions';
+  const isAdmin = user?.role === 'ADMIN';
+  const menuItems = isAdmin
+    ? [ADMIN_ITEMS[0], ...BASE_ITEMS, ADMIN_ITEMS[1]]
+    : BASE_ITEMS;
+
+  const selectedKey =
+    menuItems.find((item) => location.pathname.startsWith(item.key))?.key ?? '/admin/questions';
 
   return (
     <Layout className="min-h-screen">
@@ -24,7 +42,7 @@ export function AdminLayout() {
         <Menu
           mode="inline"
           selectedKeys={[selectedKey]}
-          items={MENU_ITEMS}
+          items={menuItems}
           onClick={({ key }) => navigate(key)}
         />
       </Layout.Sider>

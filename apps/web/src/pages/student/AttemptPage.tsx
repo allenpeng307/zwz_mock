@@ -742,7 +742,7 @@ export function AttemptPage() {
       >
         {question.passageHtml ? (
           <div className="max-h-[45vh] overflow-y-auto border-dashed border-slate-300 px-6 py-6 font-serif text-[17px] leading-8 text-slate-900 lg:h-full lg:max-h-none lg:border-r lg:py-8">
-            <HtmlPreview html={question.passageHtml} />
+            <HtmlPreview html={question.passageHtml} className="whitespace-pre-line" />
           </div>
         ) : null}
         <div

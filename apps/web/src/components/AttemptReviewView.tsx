@@ -297,7 +297,7 @@ export function AttemptReviewView({
                     阅读材料
                   </div>
                   {question.passageHtml ? (
-                    <HtmlPreview html={question.passageHtml} />
+                    <HtmlPreview html={question.passageHtml} className="whitespace-pre-line" />
                   ) : (
                     <div className="text-sm text-slate-500">本题没有阅读材料</div>
                   )}

@@ -5,7 +5,17 @@ import { AdminLayout } from './components/AdminLayout';
 import { RequireAuth } from './components/RequireAuth';
 import { RequireRole } from './components/RequireRole';
 import { StudentLayout } from './components/StudentLayout';
+import { useAuthStore } from './lib/auth-store';
 import { LoginPage } from './pages/admin/LoginPage';
+
+const AdminHomePage = lazy(() =>
+  import('./pages/admin/AdminHomePage').then((module) => ({ default: module.AdminHomePage }))
+);
+const TeacherManagePage = lazy(() =>
+  import('./pages/admin/TeacherManagePage').then((module) => ({
+    default: module.TeacherManagePage,
+  }))
+);
 
 // 后台页面与学生答题页按路由拆包，学生只下载自己那几页，避免首屏背上整个后台
 const AttemptPage = lazy(() =>
@@ -46,6 +56,11 @@ function PageFallback() {
   );
 }
 
+function AdminEntry() {
+  const role = useAuthStore((state) => state.user?.role);
+  return <Navigate to={role === 'ADMIN' ? '/admin/dashboard' : '/admin/questions'} replace />;
+}
+
 export default function App() {
   return (
     <Suspense fallback={<PageFallback />}>
@@ -76,7 +91,23 @@ export default function App() {
             </RequireAuth>
           }
         >
-          <Route index element={<Navigate to="/admin/questions" replace />} />
+          <Route index element={<AdminEntry />} />
+          <Route
+            path="dashboard"
+            element={
+              <RequireRole roles={['ADMIN']} fallbackPath="/admin/questions">
+                <AdminHomePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="teachers"
+            element={
+              <RequireRole roles={['ADMIN']} fallbackPath="/admin/questions">
+                <TeacherManagePage />
+              </RequireRole>
+            }
+          />
           <Route path="questions" element={<QuestionBankPage />} />
           <Route path="questions/:id" element={<QuestionEditPage />} />
           <Route path="exams" element={<ExamListPage />} />

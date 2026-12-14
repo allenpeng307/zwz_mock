@@ -282,7 +282,7 @@ function PassageBlock({
           </button>
           {open && (
             <div className="px-4 pb-3">
-              <HtmlPreview html={block.passageHtml} />
+              <HtmlPreview html={block.passageHtml} className="whitespace-pre-line" />
             </div>
           )}
         </div>
