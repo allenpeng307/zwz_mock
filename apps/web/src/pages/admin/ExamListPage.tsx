@@ -1,12 +1,28 @@
 import { PlusOutlined } from '@ant-design/icons';
 import type { ExamSummary } from '@satmock/contracts';
-import { Button, Card, Input, Popconfirm, Space, Switch, Table, Tag, Tooltip, message } from 'antd';
+import {
+  Button,
+  Card,
+  Input,
+  Pagination,
+  Popconfirm,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ViewToggle, type ViewMode } from '../../components/ViewToggle';
 import { ApiError, api } from '../../lib/apiClient';
 import { EXAM_STATUS_LABELS, formatDateTime, formatDuration } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
+
+const PAGE_SIZE = 30;
 
 // 新建套题先落到编辑页，标题在那里修改
 function defaultExamTitle(): string {
@@ -23,6 +39,8 @@ export function ExamListPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [view, setView] = useState<ViewMode>('list');
+  const [page, setPage] = useState(1);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -173,6 +191,12 @@ export function ExamListPage() {
     },
   ];
 
+  const maxPage = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > maxPage) setPage(maxPage);
+  }, [page, maxPage]);
+  const pagedItems = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   return (
     <Card
       title="套题"
@@ -182,10 +206,20 @@ export function ExamListPage() {
             allowClear
             placeholder="搜索标题或短码"
             style={{ width: 240 }}
-            onSearch={(value) => setKeyword(value)}
+            onSearch={(value) => {
+              setKeyword(value);
+              setPage(1);
+            }}
           />
+          <ViewToggle value={view} onChange={setView} />
           <Space size={8}>
-            <Switch checked={showArchived} onChange={setShowArchived} />
+            <Switch
+              checked={showArchived}
+              onChange={(checked) => {
+                setShowArchived(checked);
+                setPage(1);
+              }}
+            />
             <span>显示已归档</span>
           </Space>
           <Button
@@ -199,13 +233,100 @@ export function ExamListPage() {
         </Space>
       }
     >
-      <Table<ExamSummary>
-        rowKey="id"
-        loading={loading}
-        columns={columns}
-        dataSource={items}
-        pagination={false}
-      />
+      {view === 'list' ? (
+        <Table<ExamSummary>
+          rowKey="id"
+          loading={loading}
+          columns={columns}
+          dataSource={pagedItems}
+          pagination={false}
+        />
+      ) : (
+        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+          {pagedItems.map((record) => (
+            <Card
+              key={record.id}
+              size="small"
+              hoverable
+              loading={loading}
+              onClick={() => navigate(`/admin/exams/${record.id}`)}
+            >
+              <div className="flex h-full flex-col gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <Typography.Text strong className="line-clamp-2" title={record.title}>
+                    {record.title}
+                  </Typography.Text>
+                  <Space size={4} className="shrink-0">
+                    {record.archivedAt ? <Tag color="orange">已归档</Tag> : null}
+                    <Tag color={record.status === 'READY' ? 'green' : 'default'}>
+                      {EXAM_STATUS_LABELS[record.status]}
+                    </Tag>
+                  </Space>
+                </div>
+                <div>
+                  {record.code ? <Tag color="purple">{record.code}</Tag> : <Tag>未生成短码</Tag>}
+                </div>
+                <Typography.Text type="secondary" className="text-xs">
+                  {record.moduleCount} 个模块 · {record.questionCount} 题 ·{' '}
+                  {formatDuration(record.totalSec)}
+                </Typography.Text>
+                <Typography.Text type="secondary" className="text-xs">
+                  应考 {record.rosterCount} · 答卷 {record.attemptCount} · 已交 {record.submittedCount}
+                </Typography.Text>
+                <Typography.Text type="secondary" className="text-xs">
+                  更新于 {formatDateTime(record.updatedAt)}
+                </Typography.Text>
+                <div
+                  className="mt-auto flex flex-wrap gap-2 pt-1"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Button size="small" onClick={() => navigate(`/admin/exams/${record.id}`)}>
+                    打开
+                  </Button>
+                  <Button
+                    size="small"
+                    loading={busyId === record.id}
+                    onClick={() => void changeArchive(record, record.archivedAt === null)}
+                  >
+                    {record.archivedAt ? '恢复' : '归档'}
+                  </Button>
+                  {record.attemptCount > 0 ? (
+                    <Tooltip title="已有答卷的套题只能归档，不能删除">
+                      <Button size="small" disabled>
+                        删除
+                      </Button>
+                    </Tooltip>
+                  ) : (
+                    <Popconfirm
+                      title="永久删除这套题"
+                      description="分节、Module、选题与名单会一起清除，不能恢复。"
+                      okText="永久删除"
+                      okButtonProps={{ danger: true }}
+                      cancelText="取消"
+                      onConfirm={() => void remove(record)}
+                    >
+                      <Button size="small" danger>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 flex justify-end">
+        <Pagination
+          current={page}
+          pageSize={PAGE_SIZE}
+          total={items.length}
+          showSizeChanger={false}
+          hideOnSinglePage={false}
+          onChange={(nextPage) => setPage(nextPage)}
+        />
+      </div>
     </Card>
   );
 }

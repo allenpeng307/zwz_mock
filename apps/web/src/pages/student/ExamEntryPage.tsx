@@ -6,6 +6,7 @@ import {
   Descriptions,
   Empty,
   Input,
+  Pagination,
   Space,
   Tag,
   Typography,
@@ -21,9 +22,12 @@ import { ATTEMPT_STATUS_COLORS, ATTEMPT_STATUS_LABELS, formatDateTime, formatDur
 import { reportApiError } from '../../lib/report-error';
 
 // 首页卡片只做导航，真正的作答与报告仍在独立页面（新窗口打开）里
+const PAGE_SIZE = 30;
+
 type AttemptCard = {
   key: string;
   title: string;
+  code: string | null;
   statusText: string;
   statusColor: string;
   progressText: string;
@@ -51,6 +55,7 @@ function serverAttemptCard(item: MyAttempt): AttemptCard {
   return {
     key: item.attemptId,
     title: item.examTitle,
+    code: item.examCode,
     statusText: ATTEMPT_STATUS_LABELS[item.status] ?? item.status,
     statusColor: ATTEMPT_STATUS_COLORS[item.status] ?? 'default',
     progressText:
@@ -74,6 +79,7 @@ function localAttemptCard(record: AttemptRecord): AttemptCard {
   return {
     key: `local-${record.attemptId}`,
     title: record.examTitle,
+    code: record.examCode ?? null,
     statusText: record.submittedAtMs === null ? '本机未交卷' : '本机待上传',
     statusColor: record.submittedAtMs === null ? 'blue' : 'orange',
     progressText: '本机保存的作答记录，联网后会自动同步',
@@ -93,6 +99,8 @@ export function ExamEntryPage() {
   const [localAttempts, setLocalAttempts] = useState<AttemptRecord[]>([]);
   const [myAttempts, setMyAttempts] = useState<MyAttempt[]>([]);
   const [attemptsLoading, setAttemptsLoading] = useState(true);
+  const [attemptKeyword, setAttemptKeyword] = useState('');
+  const [attemptPage, setAttemptPage] = useState(1);
 
   useEffect(() => {
     void listAttempts().then((records) =>
@@ -153,12 +161,33 @@ export function ExamEntryPage() {
     }
   };
 
-  const serverCards = myAttempts.map(serverAttemptCard);
   const knownAttempts = new Set(myAttempts.map((item) => item.attemptId));
+  // 「最近打开」以最后一次进度上报为准，没有进度时退回开始时间
+  const openedAt = (item: MyAttempt) =>
+    new Date(item.lastProgressAt ?? item.startedAt).getTime();
+  const serverCards = [...myAttempts]
+    .sort((left, right) => openedAt(right) - openedAt(left))
+    .map(serverAttemptCard);
   const cards = [
     ...localAttempts.filter((record) => !knownAttempts.has(record.attemptId)).map(localAttemptCard),
     ...serverCards,
   ];
+
+  const attemptSearch = attemptKeyword.trim().toLowerCase();
+  const filteredCards =
+    attemptSearch.length === 0
+      ? cards
+      : cards.filter(
+          (item) =>
+            item.title.toLowerCase().includes(attemptSearch) ||
+            (item.code ?? '').toLowerCase().includes(attemptSearch)
+        );
+  const maxPage = Math.max(1, Math.ceil(filteredCards.length / PAGE_SIZE));
+  const pagedCards = filteredCards.slice((attemptPage - 1) * PAGE_SIZE, attemptPage * PAGE_SIZE);
+
+  useEffect(() => {
+    if (attemptPage > maxPage) setAttemptPage(maxPage);
+  }, [attemptPage, maxPage]);
 
   return (
     <Space direction="vertical" size={16} className="w-full">
@@ -244,15 +273,35 @@ export function ExamEntryPage() {
         </Card>
       ) : null}
 
-      <Card title="我的套卷" loading={attemptsLoading}>
-        {cards.length === 0 ? (
+      <Card
+        title="我的套卷"
+        loading={attemptsLoading}
+        extra={
+          <Input.Search
+            allowClear
+            placeholder="搜索套卷名称或短码"
+            style={{ width: 240 }}
+            onSearch={(value) => {
+              setAttemptKeyword(value);
+              setAttemptPage(1);
+            }}
+          />
+        }
+      >
+        {pagedCards.length === 0 ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={online ? '还没有做过或未完成的套卷' : '离线状态下只能查看本机保存的考试'}
+            description={
+              attemptSearch.length > 0
+                ? '没有匹配的套卷'
+                : online
+                  ? '还没有做过或未完成的套卷'
+                  : '离线状态下只能查看本机保存的考试'
+            }
           />
         ) : (
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
-            {cards.map((item) => {
+            {pagedCards.map((item) => {
               const href = item.href;
               return (
                 <Card
@@ -275,6 +324,11 @@ export function ExamEntryPage() {
                         {item.statusText}
                       </Tag>
                     </div>
+                    {item.code ? (
+                      <div>
+                        <Tag color="purple">{item.code}</Tag>
+                      </div>
+                    ) : null}
                     <Typography.Text type="secondary" className="text-xs">
                       {item.progressText}
                     </Typography.Text>
@@ -295,6 +349,17 @@ export function ExamEntryPage() {
             })}
           </div>
         )}
+
+        <div className="mt-4 flex justify-end">
+          <Pagination
+            current={attemptPage}
+            pageSize={PAGE_SIZE}
+            total={filteredCards.length}
+            showSizeChanger={false}
+            hideOnSinglePage={false}
+            onChange={(nextPage) => setAttemptPage(nextPage)}
+          />
+        </div>
       </Card>
     </Space>
   );
