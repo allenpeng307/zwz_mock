@@ -1,5 +1,6 @@
 import {
   DeleteOutlined,
+  DownOutlined,
   PlusOutlined,
   SaveOutlined,
   CheckCircleOutlined,
@@ -47,6 +48,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
+import { QuestionInlineDetail } from '../../components/QuestionInlineDetail';
 import { ApiError, api } from '../../lib/apiClient';
 import {
   ATTEMPT_STATUS_COLORS,
@@ -105,6 +107,7 @@ export function ExamEditPage() {
   const [poolQuery, setPoolQuery] = useState<QuestionListQuery>({ page: 1, pageSize: 10 });
   const [poolData, setPoolData] = useState<QuestionListResponse | null>(null);
   const [poolLoading, setPoolLoading] = useState(false);
+  const [expandedPoolIds, setExpandedPoolIds] = useState<Set<string>>(new Set());
   const [questionCache, setQuestionCache] = useState<Record<string, QuestionListItem>>({});
   const cacheRequested = useRef<Set<string>>(new Set());
 
@@ -1052,66 +1055,96 @@ export function ExamEditPage() {
                   ) : (
                     (poolData?.items ?? []).map((question) => {
                       const selected = activeModule.questionIds.includes(question.id);
+                      const poolExpanded = expandedPoolIds.has(question.id);
                       const accuracy =
                         question.stat && question.stat.exposureCount > 0
                           ? question.stat.correctCount / question.stat.exposureCount
                           : null;
                       return (
-                        <label
+                        <div
                           key={question.id}
-                          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition ${
+                          className={`rounded-lg border transition ${
                             selected
                               ? 'border-blue-400 bg-blue-50'
                               : 'border-slate-200 bg-white hover:border-slate-300'
                           }`}
                         >
-                          <Checkbox
-                            className="mt-0.5"
-                            checked={selected}
-                            disabled={isReady}
-                            onChange={(event) =>
-                              togglePoolQuestion(question.id, event.target.checked)
-                            }
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {question.questionType && (
-                                <Tag color="blue" className="m-0">
-                                  {question.questionType}
+                          <label className="flex cursor-pointer items-start gap-3 p-3">
+                            <Checkbox
+                              className="mt-0.5"
+                              checked={selected}
+                              disabled={isReady}
+                              onChange={(event) =>
+                                togglePoolQuestion(question.id, event.target.checked)
+                              }
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {question.questionType && (
+                                  <Tag color="blue" className="m-0">
+                                    {question.questionType}
+                                  </Tag>
+                                )}
+                                {question.knowledgePoint && (
+                                  <Tag className="m-0">{question.knowledgePoint}</Tag>
+                                )}
+                                <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
+                                <Tag
+                                  color={QUESTION_STATUS_COLORS[question.status]}
+                                  className="m-0"
+                                >
+                                  {QUESTION_STATUS_LABELS[question.status]}
                                 </Tag>
-                              )}
-                              {question.knowledgePoint && (
-                                <Tag className="m-0">{question.knowledgePoint}</Tag>
-                              )}
-                              <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
-                              <Tag
-                                color={QUESTION_STATUS_COLORS[question.status]}
-                                className="m-0"
-                              >
-                                {QUESTION_STATUS_LABELS[question.status]}
-                              </Tag>
-                              {question.hasPassage ? <Tag className="m-0">含材料</Tag> : null}
-                              <span className="text-xs text-slate-500">
-                                正确率
-                                <span className="ml-1 font-medium text-slate-800">
-                                  {formatPercent(accuracy)}
+                                {question.hasPassage ? <Tag className="m-0">含材料</Tag> : null}
+                                <span className="text-xs text-slate-500">
+                                  正确率
+                                  <span className="ml-1 font-medium text-slate-800">
+                                    {formatPercent(accuracy)}
+                                  </span>
                                 </span>
-                              </span>
-                              <span className="text-xs text-slate-500">
-                                平均用时
-                                <span className="ml-1 font-medium text-slate-800">
-                                  {formatDurationMs(question.stat?.avgTimeMs ?? null)}
+                                <span className="text-xs text-slate-500">
+                                  平均用时
+                                  <span className="ml-1 font-medium text-slate-800">
+                                    {formatDurationMs(question.stat?.avgTimeMs ?? null)}
+                                  </span>
                                 </span>
-                              </span>
+                              </div>
+                              <div className="mt-1 line-clamp-2 text-sm text-slate-700">
+                                {question.stemPreview || '（无题干文本）'}
+                              </div>
+                              <div className="mt-1 truncate text-xs text-slate-400">
+                                {question.sourceNote ?? question.id}
+                              </div>
                             </div>
-                            <div className="mt-1 line-clamp-2 text-sm text-slate-700">
-                              {question.stemPreview || '（无题干文本）'}
+                            <Button
+                              type="text"
+                              size="small"
+                              aria-label={poolExpanded ? '收起题目详情' : '展开题目详情'}
+                              title={poolExpanded ? '收起' : '展开题目详情'}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setExpandedPoolIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(question.id)) next.delete(question.id);
+                                  else next.add(question.id);
+                                  return next;
+                                });
+                              }}
+                            >
+                              <DownOutlined
+                                className={`text-xs text-slate-500 transition-transform ${
+                                  poolExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </Button>
+                          </label>
+                          {poolExpanded ? (
+                            <div className="border-t border-slate-200 px-3 pb-3 pt-3">
+                              <QuestionInlineDetail questionId={question.id} />
                             </div>
-                            <div className="mt-1 truncate text-xs text-slate-400">
-                              {question.sourceNote ?? question.id}
-                            </div>
-                          </div>
-                        </label>
+                          ) : null}
+                        </div>
                       );
                     })
                   )}

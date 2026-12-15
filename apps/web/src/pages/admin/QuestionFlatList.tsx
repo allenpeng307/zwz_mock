@@ -1,3 +1,4 @@
+import { DownOutlined } from '@ant-design/icons';
 import {
   QUESTION_STATUSES,
   type QuestionListQuery,
@@ -5,16 +6,17 @@ import {
   type QuestionListItem,
   type QuestionStatus,
 } from '@satmock/contracts';
-import { Button, Input, Select, Space, Table, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Button, Empty, Input, Pagination, Select, Space, Spin, Tag } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { QuestionInlineDetail } from '../../components/QuestionInlineDetail';
 import { api } from '../../lib/apiClient';
 import {
   QUESTION_STATUS_COLORS,
   QUESTION_STATUS_LABELS,
   difficultyLabel,
-  formatDateTime,
+  formatDurationMs,
+  formatPercent,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
 import { useTaxonomy } from '../../lib/use-taxonomy';
@@ -29,6 +31,7 @@ export function QuestionFlatList() {
   const [keywordInput, setKeywordInput] = useState('');
   const [data, setData] = useState<QuestionListResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -45,72 +48,16 @@ export function QuestionFlatList() {
     void reload();
   }, [reload]);
 
-  const columns: ColumnsType<QuestionListItem> = [
-    {
-      title: '题干',
-      dataIndex: 'stemPreview',
-      render: (text: string, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text ellipsis className="max-w-[32vw]">
-            {text || '（无题干文本）'}
-          </Typography.Text>
-          <Typography.Text type="secondary" className="text-xs">
-            {record.hasPassage ? `含阅读材料 · ${record.id}` : record.id}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '来源说明',
-      dataIndex: 'sourceNote',
-      width: '18%',
-      ellipsis: true,
-      render: (value: string | null) => value ?? '—',
-    },
-    {
-      title: '题型',
-      dataIndex: 'questionType',
-      width: 180,
-      ellipsis: true,
-      render: (value: string | null) => value ?? '—',
-    },
-    {
-      title: '知识点',
-      dataIndex: 'knowledgePoint',
-      width: '14%',
-      ellipsis: true,
-      render: (value: string | null) => value ?? '—',
-    },
-    {
-      title: '难度',
-      dataIndex: 'difficulty',
-      width: 80,
-      render: (value: number | null) => difficultyLabel(value),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      width: 100,
-      render: (status: QuestionStatus) => (
-        <Tag color={QUESTION_STATUS_COLORS[status]}>{QUESTION_STATUS_LABELS[status]}</Tag>
-      ),
-    },
-    {
-      title: '创建时间',
-      dataIndex: 'createdAt',
-      width: '12%',
-      render: (value: string) => formatDateTime(value),
-    },
-    {
-      title: '操作',
-      width: 100,
-      render: (_, record) => (
-        <Button size="small" onClick={() => navigate(`/admin/questions/${record.id}`)}>
-          编辑
-        </Button>
-      ),
-    },
-  ];
+  const toggleExpanded = (id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const items = data?.items ?? [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -158,21 +105,110 @@ export function QuestionFlatList() {
         />
       </Space>
 
-      <Table<QuestionListItem>
-        rowKey="id"
-        loading={loading}
-        columns={columns}
-        dataSource={data?.items ?? []}
-        scroll={{ x: 1100 }}
-        pagination={{
-          current: data?.page ?? 1,
-          pageSize: data?.pageSize ?? 20,
-          total: data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 题`,
-          onChange: (page, pageSize) => setQuery((prev) => ({ ...prev, page, pageSize })),
-        }}
-      />
+      <Spin spinning={loading}>
+        {items.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={loading ? '正在加载' : '没有符合条件的题目'}
+            className="py-10"
+          />
+        ) : (
+          <div className="space-y-2">
+            {items.map((item: QuestionListItem) => {
+              const isExpanded = expanded.has(item.id);
+              const accuracy =
+                item.stat && item.stat.exposureCount > 0
+                  ? item.stat.correctCount / item.stat.exposureCount
+                  : null;
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-lg border p-3 transition ${
+                    isExpanded
+                      ? 'border-slate-300 bg-slate-50/70'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.questionType && (
+                          <Tag color="blue" className="m-0">
+                            {item.questionType}
+                          </Tag>
+                        )}
+                        {item.knowledgePoint && (
+                          <Tag className="m-0">{item.knowledgePoint}</Tag>
+                        )}
+                        <Tag className="m-0">{difficultyLabel(item.difficulty)}</Tag>
+                        <Tag
+                          color={QUESTION_STATUS_COLORS[item.status as QuestionStatus]}
+                          className="m-0"
+                        >
+                          {QUESTION_STATUS_LABELS[item.status as QuestionStatus]}
+                        </Tag>
+                        {item.hasPassage ? <Tag className="m-0">含材料</Tag> : null}
+                        <span className="text-xs text-slate-500">
+                          正确率
+                          <span className="ml-1 font-medium text-slate-800">
+                            {formatPercent(accuracy)}
+                          </span>
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          平均用时
+                          <span className="ml-1 font-medium text-slate-800">
+                            {formatDurationMs(item.stat?.avgTimeMs ?? null)}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="mt-1 line-clamp-2 break-words text-sm text-slate-700">
+                        {item.stemPreview || '（无题干文本）'}
+                      </div>
+                      <div className="mt-1 truncate text-xs text-slate-400">
+                        {item.sourceNote ?? item.id}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button size="small" onClick={() => navigate(`/admin/questions/${item.id}`)}>
+                        编辑
+                      </Button>
+                      <Button
+                        type="text"
+                        size="small"
+                        aria-label={isExpanded ? '收起题目详情' : '展开题目详情'}
+                        title={isExpanded ? '收起' : '展开题目详情'}
+                        onClick={() => toggleExpanded(item.id)}
+                      >
+                        <DownOutlined
+                          className={`text-xs text-slate-500 transition-transform ${
+                            isExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </Button>
+                    </div>
+                  </div>
+                  {isExpanded ? (
+                    <div className="mt-3 border-t border-slate-200 pt-3">
+                      <QuestionInlineDetail questionId={item.id} />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Spin>
+
+      <div className="mt-4 flex justify-end">
+        <Pagination
+          current={data?.page ?? 1}
+          pageSize={data?.pageSize ?? 20}
+          total={data?.total ?? 0}
+          showSizeChanger
+          showTotal={(total) => `共 ${total} 题`}
+          onChange={(page, pageSize) => setQuery((prev) => ({ ...prev, page, pageSize }))}
+        />
+      </div>
     </div>
   );
 }
