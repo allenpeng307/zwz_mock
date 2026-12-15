@@ -25,6 +25,7 @@ import {
   PublicUserSchema,
   QuestionListResponseSchema,
   QuestionSchema,
+  QuestionTaxonomyResponseSchema,
   RemoveClassMemberResponseSchema,
   RosterImportResultSchema,
   SourceBankListResponseSchema,
@@ -141,6 +142,8 @@ export const api = {
     request(`/questions${toQueryString({ ...query })}`, { schema: QuestionListResponseSchema }),
 
   getQuestion: (id: string) => request(`/questions/${id}`, { schema: QuestionSchema }),
+
+  questionTaxonomy: () => request('/questions/taxonomy', { schema: QuestionTaxonomyResponseSchema }),
 
   createQuestion: (input: QuestionInput) =>
     request('/questions', { method: 'POST', body: input, schema: QuestionSchema }),

@@ -8,6 +8,7 @@ import {
   type QuestionListQuery,
   type QuestionListResponse,
   type QuestionRecord,
+  type QuestionTaxonomyResponse,
   type UpdateQuestionStatusRequest,
 } from '@satmock/contracts';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth-context';
@@ -22,6 +23,12 @@ export class QuestionController {
   @Get()
   list(@ZodQuery(QuestionListQuerySchema) query: QuestionListQuery): Promise<QuestionListResponse> {
     return this.questionService.list(query);
+  }
+
+  // 必须声明在 :id 之前，否则 taxonomy 会被当成题目 id
+  @Get('taxonomy')
+  taxonomy(): Promise<QuestionTaxonomyResponse> {
+    return this.questionService.taxonomy();
   }
 
   @Get(':id')

@@ -43,6 +43,7 @@ import {
   computeQuestionTimes,
   computeQuestionViewSegments,
   flattenSnapshotQuestions,
+  resolveTaxonomy,
   toReportQuestion,
   type FlatSnapshotQuestion,
   type StoredAnswer,
@@ -508,8 +509,14 @@ export class AttemptService {
               }),
               views: views.get(item.questionId) ?? [],
               changes: changes.get(item.questionId) ?? [],
-              skillDomain: question.skillDomain,
-              skillSub: question.skillSub,
+              ...(() => {
+                const taxonomy = resolveTaxonomy(question);
+                return {
+                  skillDomain: question.skillDomain,
+                  questionType: taxonomy.questionType,
+                  knowledgePoint: taxonomy.knowledgePoint,
+                };
+              })(),
               sourceNote: meta?.sourceNote ?? null,
               difficulty: meta?.difficulty ?? null,
               stats: {

@@ -45,6 +45,30 @@ export type StoredAnswer = {
 
 const EMPTY_ANSWER: StoredAnswer = { choiceKey: null, flagged: false, changeCount: 0 };
 
+// 新快照直接带 questionType / knowledgePoint；旧快照只有 skillSub（B-C 或单独的 B），在这里拆开兼容
+export function resolveTaxonomy(question: {
+  skillSub?: string | null;
+  questionType?: string | null;
+  knowledgePoint?: string | null;
+}): { questionType: string | null; knowledgePoint: string | null } {
+  const legacy = question.skillSub?.trim() ?? '';
+  let legacyType: string | null = null;
+  let legacyPoint: string | null = null;
+  if (legacy !== '') {
+    const dash = legacy.indexOf('-');
+    if (dash > 0) {
+      legacyType = legacy.slice(0, dash).trim();
+      legacyPoint = legacy.slice(dash + 1).trim() || null;
+    } else {
+      legacyType = legacy;
+    }
+  }
+  return {
+    questionType: question.questionType ?? legacyType,
+    knowledgePoint: question.knowledgePoint ?? legacyPoint,
+  };
+}
+
 export function flattenSnapshotQuestions(snapshot: AttemptSnapshot): FlatSnapshotQuestion[] {
   return snapshot.sections.flatMap((section) =>
     section.modules.flatMap((module) =>

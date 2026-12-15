@@ -30,7 +30,8 @@ import { reportApiError } from '../../lib/report-error';
 type QuestionFormValues = {
   status: QuestionStatus;
   skillDomain: SkillDomain;
-  skillSub?: string;
+  questionType?: string;
+  knowledgePoint?: string;
   difficulty?: number | null;
   sourceNote?: string;
   passageHtml?: string;
@@ -43,7 +44,8 @@ type QuestionFormValues = {
 const EMPTY_VALUES: QuestionFormValues = {
   status: 'DRAFT',
   skillDomain: 'RW_INFORMATION_AND_IDEAS',
-  skillSub: '',
+  questionType: '',
+  knowledgePoint: '',
   difficulty: null,
   sourceNote: '',
   passageHtml: '',
@@ -78,7 +80,8 @@ export function QuestionEditPage() {
         const values: QuestionFormValues = {
           status: record.status,
           skillDomain: record.skillDomain,
-          skillSub: record.skillSub ?? '',
+          questionType: record.questionType ?? '',
+          knowledgePoint: record.knowledgePoint ?? '',
           difficulty: record.difficulty,
           sourceNote: record.sourceNote ?? '',
           passageHtml: record.passageHtml ?? '',
@@ -113,7 +116,8 @@ export function QuestionEditPage() {
       answerKey: { type: 'single_choice', correct: values.correct },
       explanationHtml: values.explanationHtml?.trim() ? values.explanationHtml : null,
       skillDomain: values.skillDomain,
-      skillSub: values.skillSub?.trim() ? values.skillSub : null,
+      questionType: values.questionType?.trim() ? values.questionType.trim() : null,
+      knowledgePoint: values.knowledgePoint?.trim() ? values.knowledgePoint.trim() : null,
       difficulty: values.difficulty ?? null,
       sourceNote: values.sourceNote?.trim() ? values.sourceNote : null,
     };
@@ -161,7 +165,24 @@ export function QuestionEditPage() {
           initialValues={EMPTY_VALUES}
           onValuesChange={(_, allValues) => setPreview(allValues)}
         >
-          <Space className="w-full" size="middle">
+          <Space className="w-full" size="middle" wrap>
+            <Form.Item name="skillDomain" label="领域（A）" rules={[{ required: true, message: '请选择领域' }]}>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                style={{ width: 300 }}
+                options={SKILL_DOMAINS.map((domain) => ({ value: domain, label: skillDomainLabel(domain) }))}
+              />
+            </Form.Item>
+            <Form.Item name="questionType" label="题型（B）">
+              <Input style={{ width: 230 }} maxLength={120} placeholder="如 Words in Context" />
+            </Form.Item>
+            <Form.Item name="knowledgePoint" label="知识点（C）">
+              <Input style={{ width: 260 }} maxLength={160} placeholder="如 Precise Word Meanings" />
+            </Form.Item>
+          </Space>
+
+          <Space className="w-full" size="middle" wrap>
             <Form.Item name="status" label="状态" rules={[{ required: true }]}>
               <Select
                 style={{ width: 140 }}
@@ -171,22 +192,10 @@ export function QuestionEditPage() {
                 }))}
               />
             </Form.Item>
-            <Form.Item name="skillDomain" label="领域" rules={[{ required: true, message: '请选择领域' }]}>
-              <Select
-                showSearch
-                optionFilterProp="label"
-                style={{ width: 320 }}
-                options={SKILL_DOMAINS.map((domain) => ({ value: domain, label: skillDomainLabel(domain) }))}
-              />
-            </Form.Item>
             <Form.Item name="difficulty" label="难度（1-5）">
               <InputNumber min={1} max={5} style={{ width: 120 }} />
             </Form.Item>
           </Space>
-
-          <Form.Item name="skillSub" label="二级知识点">
-            <Input placeholder="如 Words in Context" />
-          </Form.Item>
 
           <Form.Item name="sourceNote" label="来源说明">
             <Input placeholder="如 Digital SAT Prep Test 1 / Module 3" />

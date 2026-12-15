@@ -1,6 +1,5 @@
 import { DownOutlined, RightOutlined } from '@ant-design/icons';
 import {
-  SKILL_DOMAINS,
   type BankExamDetail,
   type BankExamSummary,
   type BankListResponse,
@@ -9,7 +8,6 @@ import {
   type BankQuery,
   type BankQuestion,
   type ChoiceKey,
-  type SkillDomain,
 } from '@satmock/contracts';
 import { Button, Checkbox, Drawer, Dropdown, Empty, Input, Popover, Select, Spin, Tag } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -24,9 +22,9 @@ import {
   formatDateTime,
   formatDurationMs,
   formatPercent,
-  skillDomainLabel,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
+import { useTaxonomy } from '../../lib/use-taxonomy';
 import { QuestionFlatList } from './QuestionFlatList';
 import { SourceBankView } from './SourceBankView';
 
@@ -176,7 +174,12 @@ function QuestionNode({
         {question.status !== 'ACTIVE' && (
           <Tag>{QUESTION_STATUS_LABELS[question.status as keyof typeof QUESTION_STATUS_LABELS]}</Tag>
         )}
-        <Tag className="m-0">{skillDomainLabel(question.skillDomain)}</Tag>
+        {question.questionType && (
+          <Tag color="blue" className="m-0">
+            {question.questionType}
+          </Tag>
+        )}
+        {question.knowledgePoint && <Tag className="m-0">{question.knowledgePoint}</Tag>}
         <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
         {question.sourceOrder !== null && (
           <Tag className="m-0">原题号 {question.sourceOrder}</Tag>
@@ -418,6 +421,7 @@ function PaperCard({
 }
 
 function BankPaperView() {
+  const taxonomy = useTaxonomy();
   const [query, setQuery] = useState<BankQuery>({});
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
   const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
@@ -560,15 +564,27 @@ function BankPaperView() {
     </div>
   );
 
-  const knowledgeMenu = {
+  const typeMenu = {
     items: [
-      { key: 'all', label: '不限' },
-      ...SKILL_DOMAINS.map((domain) => ({ key: domain, label: skillDomainLabel(domain) })),
+      { key: '__all__', label: '不限' },
+      ...taxonomy.questionTypes.map((type) => ({ key: type, label: type })),
     ],
     onClick: ({ key }: { key: string }) =>
       setQuery((current) => ({
         ...current,
-        skillDomain: key === 'all' ? undefined : (key as SkillDomain),
+        questionType: key === '__all__' ? undefined : key,
+      })),
+  };
+
+  const pointMenu = {
+    items: [
+      { key: '__all__', label: '不限' },
+      ...taxonomy.knowledgePoints.map((point) => ({ key: point, label: point })),
+    ],
+    onClick: ({ key }: { key: string }) =>
+      setQuery((current) => ({
+        ...current,
+        knowledgePoint: key === '__all__' ? undefined : key,
       })),
   };
 
@@ -602,9 +618,20 @@ function BankPaperView() {
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Dropdown menu={knowledgeMenu} trigger={['click']}>
+          <Dropdown menu={typeMenu} trigger={['click']}>
             <span className={triggerClass}>
-              知识点 <DownOutlined className="text-xs text-slate-400" />
+              <span className="max-w-[200px] truncate">
+                题型{query.questionType ? `：${query.questionType}` : ''}
+              </span>
+              <DownOutlined className="text-xs text-slate-400" />
+            </span>
+          </Dropdown>
+          <Dropdown menu={pointMenu} trigger={['click']}>
+            <span className={triggerClass}>
+              <span className="max-w-[200px] truncate">
+                知识点{query.knowledgePoint ? `：${query.knowledgePoint}` : ''}
+              </span>
+              <DownOutlined className="text-xs text-slate-400" />
             </span>
           </Dropdown>
           <Dropdown menu={difficultyMenu} trigger={['click']}>
@@ -628,7 +655,7 @@ function BankPaperView() {
           <div className="ml-auto flex items-center gap-2">
             <Input.Search
               allowClear
-              placeholder="搜索试卷"
+              placeholder="搜索试卷、题干、题型或知识点"
               className="w-[40%] min-w-[10rem]"
               value={keywordInput}
               onChange={(event) => setKeywordInput(event.target.value)}

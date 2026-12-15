@@ -52,7 +52,8 @@ export const BankQuestionSchema = z.strictObject({
   choices: z.array(ChoiceSchema),
   correctKey: z.enum(CHOICE_KEYS).nullable(),
   skillDomain: z.enum(SKILL_DOMAINS),
-  skillSub: z.string().nullable(),
+  questionType: z.string().nullable(),
+  knowledgePoint: z.string().nullable(),
   sourceNote: z.string().nullable(),
   difficulty: z.number().int().min(1).max(5).nullable(),
   stats: BankStatsSchema,
@@ -99,6 +100,8 @@ export const BankQuerySchema = z.strictObject({
   // 逗号分隔的来源标签；缺省表示全部来源
   sources: z.string().max(800).optional(),
   skillDomain: z.enum(SKILL_DOMAINS).optional(),
+  questionType: z.string().max(120).optional(),
+  knowledgePoint: z.string().max(160).optional(),
   // 平均难度归并后的档位 1-5
   difficulty: z.coerce.number().int().min(1).max(5).optional(),
   status: z.enum(EXAM_STATUSES).optional(),

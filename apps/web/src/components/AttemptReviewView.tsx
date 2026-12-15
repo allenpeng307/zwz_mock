@@ -9,7 +9,6 @@ import {
   formatDateTime,
   formatDurationMs,
   formatPercent,
-  skillDomainLabel,
 } from '../lib/labels';
 import { HtmlPreview } from './HtmlPreview';
 
@@ -276,7 +275,15 @@ export function AttemptReviewView({
                   题目 {question.orderIndex}
                 </span>
                 <span className="text-xs text-slate-500">{question.moduleTitle}</span>
-                <Tag className="m-0">{skillDomainLabel(question.skillDomain)}</Tag>
+                {question.questionType ? (
+                  <Tag color="blue" className="m-0">
+                    {question.questionType}
+                  </Tag>
+                ) : null}
+                {question.knowledgePoint ? <Tag className="m-0">{question.knowledgePoint}</Tag> : null}
+                {!question.questionType && !question.knowledgePoint ? (
+                  <Tag className="m-0">未分类</Tag>
+                ) : null}
                 <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
                 <span
                   className={`ml-auto text-sm font-medium ${
@@ -377,8 +384,10 @@ export function AttemptReviewView({
                   <div className="space-y-3 rounded-lg border border-slate-200 p-4">
                     <div className="space-y-1 text-sm text-slate-700">
                       <div>
-                        <span className="text-slate-500">知识点：</span>
-                        {`${skillDomainLabel(question.skillDomain)}${question.skillSub ? ` · ${question.skillSub}` : ''}`}
+                        <span className="text-slate-500">题型与知识点：</span>
+                        {[question.questionType, question.knowledgePoint]
+                          .filter((item): item is string => Boolean(item))
+                          .join(' · ') || '未分类'}
                       </div>
                       <div className="break-all">
                         <span className="text-slate-500">来源：</span>

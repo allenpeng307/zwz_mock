@@ -139,6 +139,8 @@ export type UpdateQuestionStatusRequest = z.infer<typeof UpdateQuestionStatusReq
 export const QuestionListQuerySchema = z.strictObject({
   status: z.enum(QUESTION_STATUSES).optional(),
   skillDomain: z.enum(SKILL_DOMAINS).optional(),
+  questionType: z.string().max(120).optional(),
+  knowledgePoint: z.string().max(160).optional(),
   difficulty: z.coerce.number().int().min(1).max(5).optional(),
   keyword: z.string().max(120).optional(),
   // 逗号分隔的题目 id，组卷页用来补齐已选题目的展示信息
@@ -284,7 +286,8 @@ export const AttemptReviewQuestionSchema = ReportQuestionSchema.extend({
   views: z.array(AttemptQuestionViewSchema),
   changes: z.array(AttemptQuestionChangeSchema),
   skillDomain: z.enum(SKILL_DOMAINS),
-  skillSub: z.string().nullable(),
+  questionType: z.string().nullable(),
+  knowledgePoint: z.string().nullable(),
   sourceNote: z.string().nullable(),
   difficulty: z.number().int().min(1).max(5).nullable(),
   stats: AttemptReviewStatsSchema,

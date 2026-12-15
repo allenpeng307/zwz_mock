@@ -231,7 +231,8 @@ export class ExamEntryService {
         correct: AnswerKeySchema.parse(row.answerKey).correct,
         explanationHtml: row.explanationHtml,
         skillDomain: row.skillDomain as SkillDomain,
-        skillSub: row.skillSub,
+        questionType: row.questionType,
+        knowledgePoint: row.knowledgePoint,
       };
     }
 

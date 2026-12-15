@@ -56,7 +56,8 @@ type BoundaryQuestion = {
   correct: 'A' | 'B' | 'C' | 'D';
   explanationHtml: string;
   skillDomain: SkillDomain;
-  skillSub: string;
+  questionType: string;
+  knowledgePoint: string | null;
 };
 
 const BOUNDARY_QUESTIONS: BoundaryQuestion[] = [
@@ -76,7 +77,8 @@ const BOUNDARY_QUESTIONS: BoundaryQuestion[] = [
     explanationHtml:
       '<p>The blank describes what the fish would be doing to its surroundings if the light were its own. Because the light comes from bacteria rather than from the fish, the fish cannot be said to be lighting its surroundings by itself.</p>',
     skillDomain: 'RW_CRAFT_AND_STRUCTURE',
-    skillSub: 'Words in Context',
+    questionType: 'Words in Context',
+    knowledgePoint: 'Precise Word Meanings',
   },
   {
     externalId: 'boundary:html-entities',
@@ -94,7 +96,8 @@ const BOUNDARY_QUESTIONS: BoundaryQuestion[] = [
     explanationHtml:
       '<p>The underlined portion is part of a non-finite clause describing the effect of the hydrogen bonds. A participle is required, and the subject of that clause is the bonds, so the participle has no independent subject of its own.</p>',
     skillDomain: 'RW_STANDARD_ENGLISH_CONVENTIONS',
-    skillSub: 'Form, Structure, and Sense',
+    questionType: 'Form, Structure, and Sense',
+    knowledgePoint: 'Subject-Verb Agreement',
   },
   {
     externalId: 'boundary:long-choices',
@@ -114,7 +117,8 @@ const BOUNDARY_QUESTIONS: BoundaryQuestion[] = [
     explanationHtml:
       '<p>The final sentence reports what the team concluded from the four-odor trials and names a use for the behavior, so it functions as a concluding statement of findings.</p>',
     skillDomain: 'RW_INFORMATION_AND_IDEAS',
-    skillSub: 'Central Ideas and Details',
+    questionType: 'Central Ideas and Details',
+    knowledgePoint: 'Main Ideas',
   },
 ];
 
@@ -137,7 +141,8 @@ export async function ensureBoundaryQuestions() {
         answerKey: { type: 'single_choice', correct: item.correct },
         explanationHtml: item.explanationHtml,
         skillDomain: item.skillDomain,
-        skillSub: item.skillSub,
+        questionType: item.questionType,
+        knowledgePoint: item.knowledgePoint,
         sourceNote: 'AI 原创，用于验证界面边界',
         createdById: teacher.id,
       },

@@ -1,11 +1,9 @@
 import {
   QUESTION_STATUSES,
-  SKILL_DOMAINS,
   type QuestionListQuery,
   type QuestionListResponse,
   type QuestionListItem,
   type QuestionStatus,
-  type SkillDomain,
 } from '@satmock/contracts';
 import { Button, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -17,15 +15,16 @@ import {
   QUESTION_STATUS_LABELS,
   difficultyLabel,
   formatDateTime,
-  skillDomainLabel,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
+import { useTaxonomy } from '../../lib/use-taxonomy';
 
 const DEFAULT_QUERY: QuestionListQuery = { page: 1, pageSize: 20 };
 
 // 「按题目」平铺视图：与按试卷视图共用题库数据，便于直接管理单题
 export function QuestionFlatList() {
   const navigate = useNavigate();
+  const taxonomy = useTaxonomy();
   const [query, setQuery] = useState<QuestionListQuery>(DEFAULT_QUERY);
   const [keywordInput, setKeywordInput] = useState('');
   const [data, setData] = useState<QuestionListResponse | null>(null);
@@ -69,14 +68,15 @@ export function QuestionFlatList() {
       render: (value: string | null) => value ?? '—',
     },
     {
-      title: '领域',
-      dataIndex: 'skillDomain',
-      width: '16%',
-      render: (domain: SkillDomain) => skillDomainLabel(domain),
+      title: '题型',
+      dataIndex: 'questionType',
+      width: 180,
+      ellipsis: true,
+      render: (value: string | null) => value ?? '—',
     },
     {
-      title: '二级知识点',
-      dataIndex: 'skillSub',
+      title: '知识点',
+      dataIndex: 'knowledgePoint',
       width: '14%',
       ellipsis: true,
       render: (value: string | null) => value ?? '—',
@@ -130,15 +130,25 @@ export function QuestionFlatList() {
           allowClear
           showSearch
           optionFilterProp="label"
-          placeholder="全部领域"
-          style={{ width: 300 }}
-          value={query.skillDomain}
-          options={SKILL_DOMAINS.map((domain) => ({ value: domain, label: skillDomainLabel(domain) }))}
-          onChange={(skillDomain) => setQuery((prev) => ({ ...prev, skillDomain, page: 1 }))}
+          placeholder="全部题型"
+          style={{ width: 220 }}
+          value={query.questionType}
+          options={taxonomy.questionTypes.map((type) => ({ value: type, label: type }))}
+          onChange={(questionType) => setQuery((prev) => ({ ...prev, questionType, page: 1 }))}
+        />
+        <Select
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          placeholder="全部知识点"
+          style={{ width: 260 }}
+          value={query.knowledgePoint}
+          options={taxonomy.knowledgePoints.map((point) => ({ value: point, label: point }))}
+          onChange={(knowledgePoint) => setQuery((prev) => ({ ...prev, knowledgePoint, page: 1 }))}
         />
         <Input.Search
           allowClear
-          placeholder="按题干或知识点搜索"
+          placeholder="按题干、题型或知识点搜索"
           style={{ width: 280 }}
           value={keywordInput}
           onChange={(event) => setKeywordInput(event.target.value)}

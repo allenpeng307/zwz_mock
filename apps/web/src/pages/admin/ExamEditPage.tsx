@@ -9,7 +9,6 @@ import {
 import {
   ExamIssueSchema,
   QUESTION_STATUSES,
-  SKILL_DOMAINS,
   type AttemptListItem,
   type BankExamDetail,
   type BankExamSummary,
@@ -61,9 +60,9 @@ import {
   formatDuration,
   formatDurationMs,
   formatPercent,
-  skillDomainLabel,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
+import { useTaxonomy } from '../../lib/use-taxonomy';
 
 function extractIssues(details: unknown): ExamIssue[] {
   const holder = details as { issues?: unknown } | null;
@@ -86,6 +85,7 @@ function flattenModules(draft: ExamDraft): ExamModuleDraft[] {
 export function ExamEditPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const taxonomy = useTaxonomy();
   const [detail, setDetail] = useState<ExamDetail | null>(null);
   const [draft, setDraft] = useState<ExamDraft | null>(null);
   const [issues, setIssues] = useState<ExamIssue[]>([]);
@@ -965,8 +965,8 @@ export function ExamEditPage() {
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Input.Search
                   allowClear
-                  placeholder="搜索题干或知识点"
-                  className="w-[40%] min-w-[12rem]"
+                  placeholder="搜索题干、题型或知识点"
+                  className="w-[32%] min-w-[12rem]"
                   onSearch={(value) => {
                     setPoolQuery((current) => ({
                       ...current,
@@ -979,17 +979,36 @@ export function ExamEditPage() {
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  placeholder="全部领域"
-                  className="w-[26%] min-w-[9rem]"
-                  value={poolQuery.skillDomain}
-                  options={SKILL_DOMAINS.map((domain) => ({
-                    value: domain,
-                    label: skillDomainLabel(domain),
+                  placeholder="全部题型"
+                  className="w-[20%] min-w-[9rem]"
+                  value={poolQuery.questionType}
+                  options={taxonomy.questionTypes.map((type) => ({
+                    value: type,
+                    label: type,
                   }))}
-                  onChange={(skillDomain) =>
+                  onChange={(questionType) =>
                     setPoolQuery((current) => ({
                       ...current,
-                      skillDomain: skillDomain ?? undefined,
+                      questionType: questionType ?? undefined,
+                      page: 1,
+                    }))
+                  }
+                />
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="全部知识点"
+                  className="w-[22%] min-w-[10rem]"
+                  value={poolQuery.knowledgePoint}
+                  options={taxonomy.knowledgePoints.map((point) => ({
+                    value: point,
+                    label: point,
+                  }))}
+                  onChange={(knowledgePoint) =>
+                    setPoolQuery((current) => ({
+                      ...current,
+                      knowledgePoint: knowledgePoint ?? undefined,
                       page: 1,
                     }))
                   }
@@ -1056,7 +1075,14 @@ export function ExamEditPage() {
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Tag className="m-0">{skillDomainLabel(question.skillDomain)}</Tag>
+                              {question.questionType && (
+                                <Tag color="blue" className="m-0">
+                                  {question.questionType}
+                                </Tag>
+                              )}
+                              {question.knowledgePoint && (
+                                <Tag className="m-0">{question.knowledgePoint}</Tag>
+                              )}
                               <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
                               <Tag
                                 color={QUESTION_STATUS_COLORS[question.status]}

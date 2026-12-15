@@ -367,13 +367,34 @@ function convert(
 
   if (!passageHtml && !stemHtml) errors.push('阅读材料与题干都为空');
 
-  const qtype = String(raw.qtype ?? '');
-  const domainPrefix = qtype.split('-')[0]?.trim() ?? '';
+  const qtypeRaw = cleanText(raw.qtype) ?? '';
+  const domainDash = qtypeRaw.indexOf('-');
+  const domainPrefix = (domainDash >= 0 ? qtypeRaw.slice(0, domainDash) : qtypeRaw).trim();
   const skillDomain = DOMAIN_MAP[domainPrefix];
   if (!skillDomain) errors.push(`qtype 前缀无法映射到官方 domain：${domainPrefix || '(空)'}`);
+  const questionTypeRaw = domainDash >= 0 ? qtypeRaw.slice(domainDash + 1).trim() : '';
+  const questionType = questionTypeRaw === '' ? null : questionTypeRaw;
+  if (questionType === null) errors.push(`qtype 缺少题型（B 部分）：${qtypeRaw || '(空)'}`);
 
+  // knowledge 形如 B-C，C 自身可能带连字符，只按第一个连字符切分
   const knowledgeList = Array.isArray(raw.knowledges) ? raw.knowledges : [];
-  const skillSub = cleanText(knowledgeList[0]?.knowledge);
+  const knowledgeRaw = cleanText(knowledgeList[0]?.knowledge) ?? '';
+  let knowledgePoint: string | null = null;
+  if (knowledgeRaw !== '') {
+    const pointDash = knowledgeRaw.indexOf('-');
+    if (pointDash >= 0) {
+      const pointType = knowledgeRaw.slice(0, pointDash).trim();
+      const point = knowledgeRaw.slice(pointDash + 1).trim();
+      knowledgePoint = point === '' ? null : point;
+      if (questionType !== null && pointType !== '' && pointType !== questionType) {
+        warnings.push(`知识点前缀与题型不一致：${pointType} / ${questionType}`);
+      }
+    } else if (questionType !== null && knowledgeRaw !== questionType) {
+      warnings.push(`knowledge 缺少知识点（C 部分）：${knowledgeRaw}`);
+    }
+  } else {
+    warnings.push('缺少知识点（knowledges 为空）');
+  }
 
   const sortedOptions = options
     .slice()
@@ -437,7 +458,8 @@ function convert(
     answerKey: { type: 'single_choice', correct },
     explanationHtml,
     skillDomain,
-    skillSub,
+    questionType,
+    knowledgePoint,
     difficulty,
     sourceNote: `${cleanText(raw.zhenti) ?? meta.sourceExamTitle} · 原题号 ${sourceOrder}`,
   };
@@ -616,6 +638,8 @@ async function commit(
         passagePlain?: string;
         stemHtml?: string;
         stemPlain?: string;
+        questionType?: string;
+        knowledgePoint?: string;
       } = {};
       if (existing.passageHtml === null && payload.passageHtml !== null) {
         patch.passageHtml = payload.passageHtml;
@@ -624,6 +648,12 @@ async function commit(
       if (existing.stemHtml.trim() === '' && payload.stemHtml.trim() !== '') {
         patch.stemHtml = payload.stemHtml;
         patch.stemPlain = toPlainText(payload.stemHtml);
+      }
+      if (existing.questionType === null && payload.questionType) {
+        patch.questionType = payload.questionType;
+      }
+      if (existing.knowledgePoint === null && payload.knowledgePoint) {
+        patch.knowledgePoint = payload.knowledgePoint;
       }
       if (Object.keys(patch).length > 0) {
         await prisma.question.update({ where: { id: existing.id }, data: patch });
