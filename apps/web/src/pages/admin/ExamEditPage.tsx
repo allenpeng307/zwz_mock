@@ -13,6 +13,7 @@ import {
   type AttemptListItem,
   type BankExamDetail,
   type BankExamSummary,
+  type ClassGroup,
   type ExamDetail,
   type ExamDraft,
   type ExamIssue,
@@ -92,6 +93,9 @@ export function ExamEditPage() {
   const [attempts, setAttempts] = useState<AttemptListItem[]>([]);
   const [rosterText, setRosterText] = useState('');
   const [importing, setImporting] = useState(false);
+  const [allClasses, setAllClasses] = useState<ClassGroup[]>([]);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [savingClasses, setSavingClasses] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -131,6 +135,7 @@ export function ExamEditPage() {
         setDetail(examDetail);
         setDraft(examDetail.draft);
         setIssues(examDetail.issues);
+        setSelectedClassIds(examDetail.classes.map((item) => item.id));
         setActiveModuleKey(examDetail.draft.sections[0]?.modules[0]?.moduleKey ?? null);
       })
       .catch((error: unknown) => {
@@ -144,6 +149,19 @@ export function ExamEditPage() {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listClasses()
+      .then((response) => {
+        if (!cancelled) setAllClasses(response.items);
+      })
+      .catch((error: unknown) => reportApiError(error, '加载班级列表失败'));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const mergeQuestions = useCallback((items: QuestionListItem[]) => {
     setQuestionCache((current) => {
@@ -513,6 +531,22 @@ export function ExamEditPage() {
     }
   };
 
+  const saveExamClasses = async () => {
+    if (!id) return;
+    setSavingClasses(true);
+    try {
+      const updated = await api.setExamClasses(id, selectedClassIds);
+      setDetail(updated);
+      message.success('应考班级已保存');
+      await loadAttempts();
+    } catch (error) {
+      if (error instanceof ApiError) message.error(error.message);
+      else reportApiError(error, '保存应考班级失败');
+    } finally {
+      setSavingClasses(false);
+    }
+  };
+
   const attemptColumns: ColumnsType<AttemptListItem> = [
     {
       title: '学生',
@@ -667,6 +701,35 @@ export function ExamEditPage() {
                   导入名单
                 </Button>
               </Space.Compact>
+              <div className="mt-3">
+                <Typography.Text type="secondary">或按班级加入</Typography.Text>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    disabled={isArchived}
+                    className="min-w-[320px] flex-1"
+                    placeholder="选择班级，班级里的学生都可以凭短码进入"
+                    value={selectedClassIds}
+                    onChange={setSelectedClassIds}
+                    options={allClasses.map((item) => ({
+                      value: item.id,
+                      label: `${item.name}（${item.memberCount} 人）`,
+                    }))}
+                    notFoundContent="还没有班级，请先到「班级」页创建"
+                  />
+                  <Button
+                    loading={savingClasses}
+                    disabled={isArchived}
+                    onClick={() => void saveExamClasses()}
+                  >
+                    保存班级
+                  </Button>
+                </div>
+                <Typography.Text type="secondary" className="text-xs">
+                  班级成员变动即时生效；学生一旦开考，即使之后被移出班级也能继续作答并查看结果。
+                </Typography.Text>
+              </div>
             </div>
 
             <Table<AttemptListItem>

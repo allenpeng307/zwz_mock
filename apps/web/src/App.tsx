@@ -16,6 +16,9 @@ const TeacherManagePage = lazy(() =>
     default: module.TeacherManagePage,
   }))
 );
+const ClassesPage = lazy(() =>
+  import('./pages/admin/ClassesPage').then((module) => ({ default: module.ClassesPage }))
+);
 
 // 后台页面与学生答题页按路由拆包，学生只下载自己那几页，避免首屏背上整个后台
 const AttemptPage = lazy(() =>
@@ -113,6 +116,7 @@ export default function App() {
           <Route path="exams" element={<ExamListPage />} />
           <Route path="exams/:id" element={<ExamEditPage />} />
           <Route path="students" element={<StudentManagePage />} />
+          <Route path="classes" element={<ClassesPage />} />
         </Route>
         {/* 答卷复盘在新窗口独立打开，不带后台侧边栏 */}
         <Route

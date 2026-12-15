@@ -66,6 +66,7 @@ model User {
 
   attempts      Attempt[]
   rosterEntries ExamRoster[]
+  classMembers  ClassMember[]
 
   @@index([role, status])
 }
@@ -201,6 +202,7 @@ model Exam {
 
   sections ExamSection[]
   roster   ExamRoster[]
+  classLinks ExamClass[]
   attempts Attempt[]
 
   @@index([status])
@@ -258,6 +260,41 @@ model ExamRoster {
   student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@id([examId, studentId])
+}
+
+// 班级组：老师维护成员，套题挂班级，成员变动即时影响入场资格
+model ClassGroup {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members ClassMember[]
+  exams   ExamClass[]
+}
+
+model ClassMember {
+  classId   String
+  studentId String
+  addedAt   DateTime @default(now())
+
+  classGroup ClassGroup @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([classId, studentId])
+  @@index([studentId])
+}
+
+model ExamClass {
+  examId    String
+  classId   String
+  addedAt   DateTime @default(now())
+
+  exam       Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  classGroup ClassGroup @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@id([examId, classId])
+  @@index([classId])
 }
 
 model Attempt {

@@ -1,4 +1,5 @@
 import {
+  ApartmentOutlined,
   DashboardOutlined,
   LogoutOutlined,
   ProfileOutlined,
@@ -14,6 +15,7 @@ const BASE_ITEMS = [
   { key: '/admin/questions', icon: <ReadOutlined />, label: '题库' },
   { key: '/admin/exams', icon: <ProfileOutlined />, label: '套题' },
   { key: '/admin/students', icon: <TeamOutlined />, label: '学生' },
+  { key: '/admin/classes', icon: <ApartmentOutlined />, label: '班级' },
 ];
 
 const ADMIN_ITEMS = [

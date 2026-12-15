@@ -6,7 +6,11 @@ import {
   AttemptReviewSchema,
   BankExamDetailSchema,
   BankListResponseSchema,
+  ClassGroupListResponseSchema,
+  ClassGroupSchema,
+  ClassMemberListResponseSchema,
   CreateTeacherRequestSchema,
+  DeleteClassResponseSchema,
   DeleteExamResponseSchema,
   DeleteTeacherResponseSchema,
   EventsAckSchema,
@@ -21,6 +25,7 @@ import {
   PublicUserSchema,
   QuestionListResponseSchema,
   QuestionSchema,
+  RemoveClassMemberResponseSchema,
   RosterImportResultSchema,
   SourceBankListResponseSchema,
   SourceExamDetailSchema,
@@ -34,7 +39,13 @@ import {
   type AttemptQuestionsResponse,
   type AttemptReview,
   type BankQuery,
+  type ClassGroup,
+  type ClassGroupListResponse,
+  type ClassMemberListResponse,
+  type CreateClassRequest,
+  type DeleteClassResponse,
   type EventsAck,
+  type ExamDetail,
   type ExamDraft,
   type ExamEntryPreview,
   type JoinResponse,
@@ -215,6 +226,45 @@ export const api = {
 
   deleteTeacher: (id: string): Promise<DeleteTeacherResponse> =>
     request(`/teachers/${id}`, { method: 'DELETE', schema: DeleteTeacherResponseSchema }),
+
+  listClasses: (keyword?: string): Promise<ClassGroupListResponse> =>
+    request(`/classes${toQueryString({ keyword: keyword || undefined })}`, {
+      schema: ClassGroupListResponseSchema,
+    }),
+
+  createClass: (dto: CreateClassRequest): Promise<ClassGroup> =>
+    request('/classes', { method: 'POST', body: dto, schema: ClassGroupSchema }),
+
+  renameClass: (id: string, dto: CreateClassRequest): Promise<ClassGroup> =>
+    request(`/classes/${id}`, { method: 'PATCH', body: dto, schema: ClassGroupSchema }),
+
+  deleteClass: (id: string): Promise<DeleteClassResponse> =>
+    request(`/classes/${id}`, { method: 'DELETE', schema: DeleteClassResponseSchema }),
+
+  listClassMembers: (id: string, keyword?: string): Promise<ClassMemberListResponse> =>
+    request(`/classes/${id}/members${toQueryString({ keyword: keyword || undefined })}`, {
+      schema: ClassMemberListResponseSchema,
+    }),
+
+  addClassMembers: (id: string, studentIds: string[]): Promise<ClassMemberListResponse> =>
+    request(`/classes/${id}/members`, {
+      method: 'POST',
+      body: { studentIds },
+      schema: ClassMemberListResponseSchema,
+    }),
+
+  removeClassMember: (id: string, studentId: string) =>
+    request(`/classes/${id}/members/${studentId}`, {
+      method: 'DELETE',
+      schema: RemoveClassMemberResponseSchema,
+    }),
+
+  setExamClasses: (id: string, classIds: string[]): Promise<ExamDetail> =>
+    request(`/exams/${id}/classes`, {
+      method: 'PUT',
+      body: { classIds },
+      schema: ExamDetailSchema,
+    }),
 
   listMyAttempts: () => request('/attempts/mine', { schema: MyAttemptListResponseSchema }),
 
