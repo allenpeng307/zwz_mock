@@ -8,7 +8,7 @@ import { buildDemoExam, prisma, toPlainText } from '@satmock/db';
 
 const ALLOWED_TAGS = [
   'p', 'br', 'b', 'i', 'u', 'strong', 'em', 'sub', 'sup', 'span',
-  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'img', 'hr',
+  'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'img', 'hr',
 ];
 
 const ALLOWED_ATTRIBUTES = {
@@ -327,7 +327,8 @@ function convert(
       return served === null ? match : `${prefix}${quote}${served}${quote}`;
     });
 
-  let passageHtml = cleanHtml(raw.readingMaterial);
+  // 旧导出把 HTML 内容放在 *JME 字段里，普通字段为空；两套字段都读，优先普通字段
+  let passageHtml = cleanHtml(raw.readingMaterial) ?? cleanHtml(raw.readingMaterialJME);
   if (passageHtml !== null) passageHtml = rewriteImages(passageHtml, 'readingMaterial');
   const titlePic = cleanText(raw.titlePic);
   if (titlePic) {
@@ -335,7 +336,7 @@ function convert(
     if (served) passageHtml = `${imageHtml(served)}${passageHtml ?? ''}`;
   }
 
-  let stemHtml = cleanHtml(raw.content);
+  let stemHtml = cleanHtml(raw.content) ?? cleanHtml(raw.contentJME);
   if (stemHtml !== null) stemHtml = rewriteImages(stemHtml, 'content');
   const contentPic = cleanText(raw.contentPic);
   if (contentPic) {
@@ -379,7 +380,7 @@ function convert(
     .sort((a: RawQuestion, b: RawQuestion) => Number(a.order) - Number(b.order));
 
   const choices = sortedOptions.map((option: RawQuestion, index: number) => {
-    let html = cleanHtml(option.option) ?? '';
+    let html = cleanHtml(option.option) ?? cleanHtml(option.optJME) ?? '';
     if (html !== '') html = rewriteImages(html, 'option');
     const optionPic = cleanText(option.pic);
     if (optionPic) {
@@ -601,13 +602,35 @@ async function commit(
   });
 
   let created = 0;
+  let updated = 0;
   let skipped = 0;
   let imagesCopied = 0;
 
   for (const row of ready) {
     const existing = await prisma.question.findUnique({ where: { externalId: row.externalId } });
     if (existing) {
-      skipped += 1;
+      // 只补原先缺失的内容（旧版导入漏读 *JME 字段），不覆盖老师改过的内容
+      const payload = row.payload!;
+      const patch: {
+        passageHtml?: string;
+        passagePlain?: string;
+        stemHtml?: string;
+        stemPlain?: string;
+      } = {};
+      if (existing.passageHtml === null && payload.passageHtml !== null) {
+        patch.passageHtml = payload.passageHtml;
+        patch.passagePlain = toPlainText(payload.passageHtml);
+      }
+      if (existing.stemHtml.trim() === '' && payload.stemHtml.trim() !== '') {
+        patch.stemHtml = payload.stemHtml;
+        patch.stemPlain = toPlainText(payload.stemHtml);
+      }
+      if (Object.keys(patch).length > 0) {
+        await prisma.question.update({ where: { id: existing.id }, data: patch });
+        updated += 1;
+      } else {
+        skipped += 1;
+      }
       continue;
     }
 
@@ -664,7 +687,7 @@ async function commit(
 
   console.log('');
   console.log(
-    `真题卷 ${sourceExam.title} · ${sourceModule.title}：新建 ${created} 题，跳过 ${skipped} 题（已存在）`
+    `真题卷 ${sourceExam.title} · ${sourceModule.title}：新建 ${created} 题，补全缺失内容 ${updated} 题，跳过 ${skipped} 题（已存在且完整）`
   );
   console.log(`图片落盘 ${imagesCopied} 张（同内容只存一份）`);
   console.log(`演示卷已重建：${demo.examTitle}，${demo.questionCount} 题 / ${demo.durationSec} 秒`);
