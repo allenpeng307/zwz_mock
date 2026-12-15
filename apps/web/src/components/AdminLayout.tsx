@@ -7,7 +7,7 @@ import {
   TeamOutlined,
   UserSwitchOutlined,
 } from '@ant-design/icons';
-import { Button, Layout, Menu, Space, Typography } from 'antd';
+import { Button, Layout, Menu, Space } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../lib/auth-store';
 
@@ -36,6 +36,9 @@ export function AdminLayout() {
 
   const selectedKey =
     menuItems.find((item) => location.pathname.startsWith(item.key))?.key ?? '/admin/questions';
+  const currentLabel = menuItems.find((item) => item.key === selectedKey)?.label ?? '后台';
+  const roleLabel = user?.role === 'ADMIN' ? '管理员' : '教师';
+  const displayName = user?.displayName ?? user?.username ?? '';
 
   return (
     <Layout className="min-h-screen">
@@ -49,11 +52,19 @@ export function AdminLayout() {
         />
       </Layout.Sider>
       <Layout>
-        <Layout.Header className="flex items-center justify-between bg-white px-6 shadow-sm">
-          <Typography.Text className="text-slate-500">
-            {user ? `${user.displayName}（${user.role}）` : ''}
-          </Typography.Text>
-          <Space>
+        <Layout.Header
+          className="flex items-center justify-between border-b border-slate-200 px-6 shadow-none"
+          style={{ background: '#ffffff' }}
+        >
+          <span className="text-base font-semibold text-slate-900">{currentLabel}</span>
+          <Space size={12}>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">
+              {displayName.slice(0, 1).toUpperCase()}
+            </div>
+            <div className="leading-tight">
+              <div className="text-sm font-medium text-slate-800">{displayName}</div>
+              <div className="text-xs text-slate-500">{roleLabel}</div>
+            </div>
             <Button
               icon={<LogoutOutlined />}
               onClick={() => {

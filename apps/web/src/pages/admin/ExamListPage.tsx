@@ -101,6 +101,17 @@ export function ExamListPage() {
     }
   };
 
+  const copyCode = async (event: { stopPropagation: () => void }, code: string | null) => {
+    event.stopPropagation();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      message.success(`短码 ${code} 已复制`);
+    } catch {
+      message.error('复制失败，请手动选择短码复制');
+    }
+  };
+
   const columns: ColumnsType<ExamSummary> = [
     {
       title: '标题',
@@ -117,7 +128,19 @@ export function ExamListPage() {
       dataIndex: 'code',
       width: 110,
       render: (code: string | null) =>
-        code ? <Tag color="purple">{code}</Tag> : <Tag>未生成</Tag>,
+        code ? (
+          <Tooltip title="点击复制短码">
+            <Tag
+              color="purple"
+              className="cursor-pointer select-none"
+              onClick={(event) => void copyCode(event, code)}
+            >
+              {code}
+            </Tag>
+          </Tooltip>
+        ) : (
+          <Tag>未生成</Tag>
+        ),
     },
     { title: '模块数', dataIndex: 'moduleCount', width: 100 },
     { title: '题数', dataIndex: 'questionCount', width: 100 },
@@ -264,7 +287,19 @@ export function ExamListPage() {
                   </Space>
                 </div>
                 <div>
-                  {record.code ? <Tag color="purple">{record.code}</Tag> : <Tag>未生成短码</Tag>}
+                  {record.code ? (
+                    <Tooltip title="点击复制短码">
+                      <Tag
+                        color="purple"
+                        className="cursor-pointer select-none"
+                        onClick={(event) => void copyCode(event, record.code)}
+                      >
+                        {record.code}
+                      </Tag>
+                    </Tooltip>
+                  ) : (
+                    <Tag>未生成短码</Tag>
+                  )}
                 </div>
                 <Typography.Text type="secondary" className="text-xs">
                   {record.moduleCount} 个模块 · {record.questionCount} 题 ·{' '}

@@ -1,3 +1,4 @@
+import { LogoutOutlined } from '@ant-design/icons';
 import { Button, Layout, Space, Typography } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../lib/auth-store';
@@ -13,11 +14,24 @@ export function StudentLayout() {
   return (
     <Layout className={isExamPage ? 'h-dvh overflow-hidden bg-white' : 'min-h-screen bg-slate-100'}>
       {isExamPage ? null : (
-        <Layout.Header className="flex items-center justify-between bg-white px-6 shadow-sm">
-          <Typography.Text strong>SAT 模考系统</Typography.Text>
-          <Space>
-            <Typography.Text type="secondary">{user?.displayName ?? ''}</Typography.Text>
+        <Layout.Header
+          className="flex items-center justify-between border-b border-slate-200 px-6 shadow-none"
+          style={{ background: '#ffffff' }}
+        >
+          <Space size={10}>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm font-semibold text-white">
+              S
+            </span>
+            <Typography.Text strong className="!text-slate-900">
+              SAT 模考系统
+            </Typography.Text>
+          </Space>
+          <Space size={12}>
+            <span className="text-sm font-medium text-slate-700">
+              {user?.displayName ?? user?.username ?? ''}
+            </span>
             <Button
+              icon={<LogoutOutlined />}
               onClick={() => {
                 clear();
                 navigate('/login', { replace: true });

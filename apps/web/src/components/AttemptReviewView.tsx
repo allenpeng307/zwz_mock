@@ -338,6 +338,9 @@ export function AttemptReviewView({
                   {reveal ? (
                     <div className="rounded-lg border border-slate-200 p-4">
                       <div className="text-sm font-semibold text-slate-800">作答轨迹</div>
+                      <div className="mt-1 text-xs text-slate-500">
+                        时间为开考后经过的秒数，下方小字为本次进入该题后的停留时长
+                      </div>
                       {question.changes.length === 0 ? (
                         <div className="mt-2 text-sm text-slate-500">没有作答记录</div>
                       ) : (
@@ -359,11 +362,14 @@ export function AttemptReviewView({
                                   >
                                     {change.toChoice ?? '—'}
                                   </span>
-                                  <span className="mt-1 whitespace-nowrap text-xs text-slate-500">
-                                    {change.sinceViewMs === null
-                                      ? formatDurationMs(change.atMs)
-                                      : `第 ${Math.max(0, Math.round(change.sinceViewMs / 1000))} 秒`}
+                                  <span className="mt-1 whitespace-nowrap text-xs text-slate-600">
+                                    {`第 ${Math.max(0, Math.round(change.atMs / 1000))} 秒`}
                                   </span>
+                                  {change.sinceViewMs !== null ? (
+                                    <span className="whitespace-nowrap text-[11px] text-slate-400">
+                                      {`本次停留 ${Math.max(0, Math.round(change.sinceViewMs / 1000))} 秒`}
+                                    </span>
+                                  ) : null}
                                 </div>
                               </div>
                             );
