@@ -261,12 +261,13 @@ export const AttemptQuestionViewSchema = z.strictObject({
 });
 export type AttemptQuestionView = z.infer<typeof AttemptQuestionViewSchema>;
 
-// 学生每次改答案的记录，atMs 相对考试开始，sinceViewMs 相对本次查看开始
+// 学生每次改答案的记录，atMs 相对考试开始，sinceViewMs 相对本次查看开始，questionElapsedMs 为本题累计停留
 export const AttemptQuestionChangeSchema = z.strictObject({
   atMs: z.number().int(),
   fromChoice: z.enum(CHOICE_KEYS).nullable(),
   toChoice: z.enum(CHOICE_KEYS).nullable(),
   sinceViewMs: z.number().int().nullable(),
+  questionElapsedMs: z.number().int().min(0),
 });
 export type AttemptQuestionChange = z.infer<typeof AttemptQuestionChangeSchema>;
 
