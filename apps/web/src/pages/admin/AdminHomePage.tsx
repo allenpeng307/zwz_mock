@@ -4,6 +4,7 @@ import { Button, Card, Col, Row, Space, Statistic, Table, Tag, Typography, messa
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ExamCodeTag } from '../../components/ExamCodeTag';
 import { api } from '../../lib/apiClient';
 import { formatDateTime } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
@@ -56,7 +57,7 @@ export function AdminHomePage() {
       render: (value: string, record) => (
         <Space size={6}>
           <span>{value}</span>
-          {record.examCode ? <Tag color="purple">{record.examCode}</Tag> : null}
+          {record.examCode ? <ExamCodeTag code={record.examCode} /> : null}
         </Space>
       ),
     },

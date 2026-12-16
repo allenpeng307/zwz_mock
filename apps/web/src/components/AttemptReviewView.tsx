@@ -1,8 +1,9 @@
-import { CheckCircleFilled, CloseCircleFilled, CopyOutlined, DownOutlined } from '@ant-design/icons';
+import { CheckCircleFilled, CloseCircleFilled, DownOutlined } from '@ant-design/icons';
 import type { AttemptReview, AttemptReviewModule, AttemptReviewQuestion } from '@satmock/contracts';
-import { message, Switch, Tag, Tooltip } from 'antd';
+import { Switch, Tag } from 'antd';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { ExamCodeTag } from './ExamCodeTag';
 import {
   HighlightPaletteOverlay,
   HighlightToggleButton,
@@ -237,11 +238,6 @@ export function AttemptReviewView({
     questionKey: question?.questionId ?? null,
   });
 
-  const copyCode = async (code: string) => {
-    await navigator.clipboard.writeText(code);
-    message.success('已复制试卷代号');
-  };
-
   return (
     <div className="flex h-screen flex-col bg-slate-50 [&_.ant-tag]:text-[13px] [&_.ant-tag]:leading-6">
       <header className="flex items-center gap-4 border-b border-slate-200 bg-white px-6 py-4">
@@ -249,16 +245,7 @@ export function AttemptReviewView({
           <div className="flex items-center gap-2">
             <div className="truncate text-2xl font-semibold text-slate-900">{review.examTitle}</div>
             {review.examCode ? (
-              <Tooltip title="点击复制试卷代号">
-                <Tag
-                  color="purple"
-                  className="m-0 shrink-0 cursor-pointer"
-                  onClick={() => void copyCode(review.examCode as string)}
-                >
-                  {review.examCode}
-                  <CopyOutlined className="ml-1" />
-                </Tag>
-              </Tooltip>
+              <ExamCodeTag code={review.examCode} className="m-0 shrink-0" />
             ) : null}
           </div>
           <div className="mt-1.5 text-sm text-slate-500">

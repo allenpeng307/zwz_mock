@@ -252,8 +252,8 @@ POST /attempts/:id/submit
 
 ```jsonc
 {
-  "name": "SAT 模考系统",
-  "short_name": "SAT 模考",
+  "name": "知悟翥 模考系统",
+  "short_name": "知悟翥 模考",
   "start_url": "/student",
   "scope": "/",
   "display": "standalone",

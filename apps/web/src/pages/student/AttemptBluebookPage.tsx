@@ -10,6 +10,7 @@ import {
   HighlightPaletteOverlay,
   HighlightToggleButton,
 } from '../../components/HighlightControls';
+import { ExamCodeTag } from '../../components/ExamCodeTag';
 import { HtmlPreview } from '../../components/HtmlPreview';
 import { ApiError, api } from '../../lib/apiClient';
 import {
@@ -518,8 +519,11 @@ export function AttemptBluebookPage() {
       <div className="flex min-h-dvh items-center justify-center bg-slate-100 px-4">
         <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
           <div className="mb-5 flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
-              SAT
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-lg font-bold text-white"
+              style={{ fontFamily: '"Songti SC", STSong, SimSun, serif' }}
+            >
+              翥
             </span>
             <div>
               <h1 className="text-xl font-semibold text-slate-900">正在准备你的试卷</h1>
@@ -723,8 +727,11 @@ export function AttemptBluebookPage() {
       <header className="shrink-0 border-b-2 border-slate-900 bg-white">
         <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-slate-900 text-xs font-bold tracking-wide text-slate-900 sm:flex">
-              SAT
+            <span
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-lg font-bold text-white sm:flex"
+              style={{ fontFamily: '"Songti SC", STSong, SimSun, serif' }}
+            >
+              翥
             </span>
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
@@ -742,10 +749,14 @@ export function AttemptBluebookPage() {
                   </span>
                 )}
               </div>
-              <p className="truncate text-sm text-slate-500">
-                {section ? `${section.title} · ` : ''}
-                {record.examTitle}
-                {record.examCode ? ` · ${record.examCode}` : ''}
+              <p className="flex min-w-0 items-center gap-1.5 text-sm text-slate-500">
+                <span className="truncate">
+                  {section ? `${section.title} · ` : ''}
+                  {record.examTitle}
+                </span>
+                {record.examCode ? (
+                  <ExamCodeTag code={record.examCode} className="shrink-0" />
+                ) : null}
               </p>
             </div>
           </div>

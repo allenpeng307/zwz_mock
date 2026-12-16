@@ -1,7 +1,7 @@
 {
-  "name": "SAT 模考系统",
-  "short_name": "SAT 模考",
-  "description": "诊断性练习用的 SAT 模考系统，支持离线作答",
+  "name": "知悟翥 模考系统",
+  "short_name": "知悟翥 模考",
+  "description": "诊断性练习用的知悟翥 模考系统，支持离线作答",
   "start_url": "/student",
   "scope": "/",
   "display": "standalone",

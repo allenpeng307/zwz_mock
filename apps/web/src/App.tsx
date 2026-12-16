@@ -71,7 +71,7 @@ export default function App() {
     <Suspense fallback={<PageFallback />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/admin/login" element={<LoginPage />} />
+        <Route path="/admin/login" element={<Navigate to="/login" replace />} />
         <Route
           path="/student"
           element={
@@ -89,7 +89,7 @@ export default function App() {
         <Route
           path="/admin"
           element={
-            <RequireAuth loginPath="/admin/login">
+            <RequireAuth loginPath="/login">
               <RequireRole roles={['TEACHER', 'ADMIN']} fallbackPath="/student">
                 <AdminLayout />
               </RequireRole>
@@ -124,7 +124,7 @@ export default function App() {
         <Route
           path="/admin/attempts/:attemptId/review"
           element={
-            <RequireAuth loginPath="/admin/login">
+            <RequireAuth loginPath="/login">
               <RequireRole roles={['TEACHER', 'ADMIN']} fallbackPath="/student">
                 <AttemptReviewPage />
               </RequireRole>

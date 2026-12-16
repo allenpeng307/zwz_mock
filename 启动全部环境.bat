@@ -2,7 +2,7 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title SAT 模考系统 一键启动
+title 知悟翥 模考系统 一键启动
 
 net session >nul 2>&1
 if errorlevel 1 (
@@ -12,7 +12,7 @@ if errorlevel 1 (
 )
 
 echo ==========================================
-echo   SAT 模考系统 一键启动
+echo   知悟翥 模考系统 一键启动
 echo ==========================================
 echo.
 

@@ -48,6 +48,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
+import { ExamCodeTag } from '../../components/ExamCodeTag';
 import { QuestionInlineDetail } from '../../components/QuestionInlineDetail';
 import { ApiError, api } from '../../lib/apiClient';
 import {
@@ -636,9 +637,7 @@ export function ExamEditPage() {
           title={
             <Space>
               <Typography.Text strong>考试入口</Typography.Text>
-              <Typography.Text code copyable>
-                {detail.code ?? '未生成短码'}
-              </Typography.Text>
+              <ExamCodeTag code={detail.code} emptyText="未生成短码" />
             </Space>
           }
           extra={

@@ -43,7 +43,15 @@ export function AdminLayout() {
   return (
     <Layout className="min-h-screen">
       <Layout.Sider theme="light" width={200} className="border-r border-slate-200">
-        <div className="px-4 py-5 text-base font-semibold text-slate-800">SAT 模考后台</div>
+        <div className="flex items-center gap-2.5 px-4 py-5">
+          <span
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#111111] text-[17px] font-bold leading-none text-white"
+            style={{ fontFamily: '"Songti SC", STSong, SimSun, serif' }}
+          >
+            翥
+          </span>
+          <span className="text-base font-semibold text-slate-800">知悟翥 模考后台</span>
+        </div>
         <Menu
           mode="inline"
           selectedKeys={[selectedKey]}
@@ -69,7 +77,7 @@ export function AdminLayout() {
               icon={<LogoutOutlined />}
               onClick={() => {
                 clear();
-                navigate('/admin/login', { replace: true });
+                navigate('/login', { replace: true });
               }}
             >
               退出
