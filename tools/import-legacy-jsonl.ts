@@ -29,6 +29,21 @@ const DOMAIN_MAP: Record<string, SkillDomain> = {
   'Geometry and Trigonometry': 'MATH_GEOMETRY_AND_TRIGONOMETRY',
 };
 
+// 部分题目 qtype 为空时，按 knowledge 的题型前缀反查所属领域
+const QUESTION_TYPE_DOMAIN: Record<string, string> = {
+  'Words in Context': 'Craft and Structure',
+  'Text Structure and Purpose': 'Craft and Structure',
+  'Cross-Text Connections': 'Craft and Structure',
+  'Central Ideas and Details': 'Information and Ideas',
+  'Command of Evidence': 'Information and Ideas',
+  'Inferences': 'Information and Ideas',
+  'Quantitative Evidence': 'Information and Ideas',
+  'Boundaries': 'Standard English Conventions',
+  'Form, Structure, and Sense': 'Standard English Conventions',
+  'Transitions': 'Expression of Ideas',
+  'Rhetorical Synthesis': 'Expression of Ideas',
+};
+
 const CHOICE_KEYS = ['A', 'B', 'C', 'D'] as const;
 type ChoiceKey = (typeof CHOICE_KEYS)[number];
 
@@ -367,33 +382,66 @@ function convert(
 
   if (!passageHtml && !stemHtml) errors.push('阅读材料与题干都为空');
 
-  const qtypeRaw = cleanText(raw.qtype) ?? '';
-  const domainDash = qtypeRaw.indexOf('-');
-  const domainPrefix = (domainDash >= 0 ? qtypeRaw.slice(0, domainDash) : qtypeRaw).trim();
-  const skillDomain = DOMAIN_MAP[domainPrefix];
-  if (!skillDomain) errors.push(`qtype 前缀无法映射到官方 domain：${domainPrefix || '(空)'}`);
-  const questionTypeRaw = domainDash >= 0 ? qtypeRaw.slice(domainDash + 1).trim() : '';
-  const questionType = questionTypeRaw === '' ? null : questionTypeRaw;
-  if (questionType === null) errors.push(`qtype 缺少题型（B 部分）：${qtypeRaw || '(空)'}`);
-
-  // knowledge 形如 B-C，C 自身可能带连字符，只按第一个连字符切分
+  // knowledge 形如 B-C，B 与 C 都可能自带连字符，优先按已知题型前缀切分
   const knowledgeList = Array.isArray(raw.knowledges) ? raw.knowledges : [];
   const knowledgeRaw = cleanText(knowledgeList[0]?.knowledge) ?? '';
+
+  const qtypeRaw = cleanText(raw.qtype) ?? '';
+  let domainPrefix = '';
+  let questionType: string | null = null;
+  let qtypeMissing = false;
+  if (qtypeRaw !== '') {
+    const domainDash = qtypeRaw.indexOf('-');
+    domainPrefix = (domainDash >= 0 ? qtypeRaw.slice(0, domainDash) : qtypeRaw).trim();
+    const typePart = domainDash >= 0 ? qtypeRaw.slice(domainDash + 1).trim() : '';
+    questionType = typePart === '' ? null : typePart;
+    if (questionType === null) errors.push(`qtype 缺少题型（B 部分）：${qtypeRaw}`);
+  } else {
+    qtypeMissing = true;
+  }
+
+  let knowledgeType = '';
   let knowledgePoint: string | null = null;
   if (knowledgeRaw !== '') {
-    const pointDash = knowledgeRaw.indexOf('-');
-    if (pointDash >= 0) {
-      const pointType = knowledgeRaw.slice(0, pointDash).trim();
-      const point = knowledgeRaw.slice(pointDash + 1).trim();
-      knowledgePoint = point === '' ? null : point;
-      if (questionType !== null && pointType !== '' && pointType !== questionType) {
-        warnings.push(`知识点前缀与题型不一致：${pointType} / ${questionType}`);
-      }
-    } else if (questionType !== null && knowledgeRaw !== questionType) {
-      warnings.push(`knowledge 缺少知识点（C 部分）：${knowledgeRaw}`);
+    const knownTypes = [questionType, ...Object.keys(QUESTION_TYPE_DOMAIN)]
+      .filter((item): item is string => typeof item === 'string' && item !== '')
+      .sort((left, right) => right.length - left.length);
+    const matchedType = knownTypes.find((item) => knowledgeRaw.startsWith(`${item}-`));
+    if (matchedType !== undefined) {
+      knowledgeType = matchedType;
+      const rest = knowledgeRaw.slice(matchedType.length + 1).trim();
+      knowledgePoint = rest === '' ? null : rest;
+    } else {
+      const pointDash = knowledgeRaw.indexOf('-');
+      knowledgeType = (pointDash >= 0 ? knowledgeRaw.slice(0, pointDash) : knowledgeRaw).trim();
+      const rest = pointDash >= 0 ? knowledgeRaw.slice(pointDash + 1).trim() : '';
+      knowledgePoint = rest === '' ? null : rest;
     }
-  } else {
+  }
+
+  if (qtypeMissing) {
+    if (knowledgeType !== '') {
+      // 部分图表题 qtype 为空，按 knowledge 的题型前缀补出题型并反查领域
+      questionType = knowledgeType;
+      domainPrefix = QUESTION_TYPE_DOMAIN[knowledgeType] ?? '';
+      if (domainPrefix === '') {
+        errors.push(`knowledge 的题型无法推断领域：${knowledgeRaw}`);
+      } else {
+        warnings.push(`qtype 为空，已按题型 ${knowledgeType} 推断领域 ${domainPrefix}`);
+      }
+    } else {
+      errors.push('qtype 与 knowledge 都为空，无法确定题型与领域');
+    }
+  }
+  const skillDomain = DOMAIN_MAP[domainPrefix];
+  if (!skillDomain) errors.push(`qtype 前缀无法映射到官方 domain：${domainPrefix || '(空)'}`);
+
+  if (knowledgeRaw === '') {
     warnings.push('缺少知识点（knowledges 为空）');
+  } else if (knowledgePoint === null) {
+    warnings.push(`knowledge 缺少知识点（C 部分）：${knowledgeRaw}`);
+  } else if (questionType !== null && knowledgeType !== '' && knowledgeType !== questionType) {
+    warnings.push(`知识点前缀与题型不一致：${knowledgeType} / ${questionType}`);
   }
 
   const sortedOptions = options
