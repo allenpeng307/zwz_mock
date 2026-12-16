@@ -21,8 +21,10 @@ const ClassesPage = lazy(() =>
 );
 
 // 后台页面与学生答题页按路由拆包，学生只下载自己那几页，避免首屏背上整个后台
-const AttemptPage = lazy(() =>
-  import('./pages/student/AttemptPage').then((module) => ({ default: module.AttemptPage }))
+const AttemptBluebookPage = lazy(() =>
+  import('./pages/student/AttemptBluebookPage').then((module) => ({
+    default: module.AttemptBluebookPage,
+  }))
 );
 const AttemptReportPage = lazy(() =>
   import('./pages/student/AttemptReportPage').then((module) => ({ default: module.AttemptReportPage }))
@@ -81,7 +83,7 @@ export default function App() {
           }
         >
           <Route index element={<ExamEntryPage />} />
-          <Route path="attempts/:id" element={<AttemptPage />} />
+          <Route path="attempts/:id" element={<AttemptBluebookPage />} />
           <Route path="attempts/:id/report" element={<AttemptReportPage />} />
         </Route>
         <Route

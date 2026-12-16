@@ -15,7 +15,7 @@ export function StudentLayout() {
     <Layout className={isExamPage ? 'h-dvh overflow-hidden bg-white' : 'min-h-screen bg-slate-100'}>
       {isExamPage ? null : (
         <Layout.Header
-          className="flex items-center justify-between border-b border-slate-200 px-6 shadow-none"
+          className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 px-6 shadow-none"
           style={{ background: '#ffffff' }}
         >
           <Space size={10}>

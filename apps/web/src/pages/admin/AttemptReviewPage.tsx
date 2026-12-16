@@ -48,6 +48,7 @@ export function AttemptReviewPage() {
 
   return (
     <AttemptReviewView
+      key={review.attemptId}
       review={review}
       showAnswer={showAnswer}
       onShowAnswerChange={setShowAnswer}
@@ -60,8 +61,8 @@ export function AttemptReviewPage() {
         </span>
       }
       leading={
-        <aside className="w-[13%] shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-2">
-          <div className="px-2 py-1 text-xs font-semibold text-slate-400">
+        <aside className="w-40 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-2.5">
+          <div className="px-2 py-1 text-sm font-semibold text-slate-400">
             学生（{attempts.length}）
           </div>
           {attempts.map((item) => {
@@ -75,7 +76,7 @@ export function AttemptReviewPage() {
                   if (item.attemptId === null || active) return;
                   navigate(`/admin/attempts/${item.attemptId}/review`, { replace: true });
                 }}
-                className={`mt-1 flex w-full flex-col rounded-md px-2 py-1.5 text-left transition ${
+                className={`mt-1 flex w-full flex-col rounded-md px-2.5 py-2 text-left transition ${
                   active
                     ? 'bg-blue-50 text-blue-700'
                     : item.attemptId === null
@@ -83,8 +84,8 @@ export function AttemptReviewPage() {
                       : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span className="truncate text-sm font-medium">{item.displayName}</span>
-                <span className="truncate text-xs text-slate-500">
+                <span className="truncate text-base font-medium">{item.displayName}</span>
+                <span className="truncate text-sm text-slate-500">
                   {ATTEMPT_STATUS_LABELS[item.status] ?? item.status}
                   {item.rawScore === null ? '' : ` · ${item.rawScore}/${item.maxScore ?? '—'}`}
                 </span>

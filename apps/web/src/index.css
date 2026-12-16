@@ -54,3 +54,26 @@ body {
   text-decoration-line: line-through;
   text-decoration-skip-ink: none;
 }
+
+::highlight(hl-yellow),
+::highlight(hl-yellow-underline) {
+  background-color: #ffe45c;
+}
+
+::highlight(hl-blue),
+::highlight(hl-blue-underline) {
+  background-color: #cfe8ff;
+}
+
+::highlight(hl-pink),
+::highlight(hl-pink-underline) {
+  background-color: #f9d2e7;
+}
+
+::highlight(hl-yellow-underline),
+::highlight(hl-blue-underline),
+::highlight(hl-pink-underline) {
+  text-decoration-line: underline;
+  text-decoration-color: #0f172a;
+  text-decoration-thickness: 2px;
+}

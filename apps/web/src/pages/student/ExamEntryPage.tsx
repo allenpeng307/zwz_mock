@@ -251,11 +251,12 @@ export function ExamEntryPage() {
               <Button
                 type="primary"
                 size="large"
+                autoInsertSpace={false}
                 loading={joining}
                 disabled={!preview.canJoinNow}
                 onClick={() => void join()}
               >
-                {preview.attemptStatus === 'IN_PROGRESS' ? '继续考试' : '开始考试'}
+                开始
               </Button>
               {preview.attemptStatus === 'SUBMITTED' && preview.attemptId ? (
                 <Button
