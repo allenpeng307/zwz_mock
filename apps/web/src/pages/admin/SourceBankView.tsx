@@ -18,7 +18,6 @@ import {
   QUESTION_STATUS_LABELS,
   difficultyLabel,
   formatPercent,
-  skillDomainLabel,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
 
@@ -110,7 +109,12 @@ function SourceQuestionNode({
         {question.status !== 'ACTIVE' && (
           <Tag>{QUESTION_STATUS_LABELS[question.status as keyof typeof QUESTION_STATUS_LABELS]}</Tag>
         )}
-        <Tag className="m-0">{skillDomainLabel(question.skillDomain)}</Tag>
+        {question.questionType && (
+          <Tag color="blue" className="m-0">
+            {question.questionType}
+          </Tag>
+        )}
+        {question.knowledgePoint && <Tag className="m-0">{question.knowledgePoint}</Tag>}
         <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
         <span className="inline-flex items-center gap-1 text-xs text-slate-500">
           我们的正确率
@@ -180,7 +184,7 @@ function SourcePassageBlock({
           </button>
           {open && (
             <div className="px-4 pb-3">
-              <HtmlPreview html={block.passageHtml} />
+              <HtmlPreview html={block.passageHtml} className="whitespace-pre-line" />
             </div>
           )}
         </div>

@@ -11,6 +11,55 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 
+/* Shared liquid-glass panel used by the login page and student homepage panels. */
+
+.glass,
+.glass.ant-card {
+  border: 0;
+  border-radius: 28px;
+  corner-shape: superellipse(1.25);
+  background-color: rgb(247 250 255 / 0.44);
+  background-image: linear-gradient(
+    135deg,
+    rgb(255 254 251 / 0.6) 0%,
+    rgb(250 252 255 / 0.42) 40%,
+    rgb(236 245 255 / 0.28) 68%,
+    rgb(255 253 248 / 0.4) 100%
+  );
+  -webkit-backdrop-filter: blur(2px) saturate(170%) brightness(1.07);
+  backdrop-filter: blur(2px) saturate(170%) brightness(1.07) var(--glass-lens,);
+  box-shadow:
+    inset 1.5px 1.5px 1px -1px rgb(255 255 255 / 1),
+    inset -1.5px -1.5px 1px -1px rgb(255 255 255 / 1),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.6),
+    0 0 0 0.5px rgb(0 0 0 / 0.208),
+    0 4px 16px rgb(0 0 0 / 0.173),
+    0 18px 42px rgb(10 30 80 / 0.16),
+    inset 0 6px 8px -6px rgb(255 255 255 / 0.115),
+    inset 4px 0 8px -6px rgb(255 255 255 / 0.051),
+    inset -4px 0 8px -6px rgb(255 255 255 / 0.028),
+    inset 0 -6px 8px -6px rgb(0 0 0 / 0.014);
+  color: rgb(0 0 0 / 0.86);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass.ant-card {
+    background: rgb(232 240 250 / 0.92);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .glass,
+  .glass.ant-card {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    backdrop-filter: none;
+  }
+}
+
 .rich-content p {
   margin: 0 0 0.75em;
 }
@@ -26,6 +75,14 @@ body {
 
 .rich-content table {
   border-collapse: collapse;
+  margin: 12px auto;
+}
+
+.rich-content caption {
+  caption-side: top;
+  padding: 6px 8px;
+  font-weight: 600;
+  text-align: center;
 }
 
 .rich-content th,
@@ -45,4 +102,38 @@ body {
 .rich-content.eliminated th {
   text-decoration-line: line-through;
   text-decoration-skip-ink: none;
+}
+
+::highlight(hl-yellow),
+::highlight(hl-yellow-underline) {
+  background-color: #ffe45c;
+}
+
+::highlight(hl-blue),
+::highlight(hl-blue-underline) {
+  background-color: #cfe8ff;
+}
+
+::highlight(hl-pink),
+::highlight(hl-pink-underline) {
+  background-color: #f9d2e7;
+}
+
+::highlight(hl-yellow-underline),
+::highlight(hl-blue-underline),
+::highlight(hl-pink-underline) {
+  text-decoration-line: underline;
+  text-decoration-color: #0f172a;
+  text-decoration-thickness: 2px;
+}
+
+.exam-code-tag.ant-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exam-code-tag .exam-code-copy-icon {
+  font-size: 12px;
+  opacity: 0.78;
 }

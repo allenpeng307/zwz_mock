@@ -47,7 +47,8 @@ const QUESTION_BANK_SELECT = {
   choices: true,
   answerKey: true,
   skillDomain: true,
-  skillSub: true,
+  questionType: true,
+  knowledgePoint: true,
   sourceNote: true,
   difficulty: true,
   sourceOrder: true,
@@ -190,6 +191,18 @@ export class ExamBankService {
       ) {
         return false;
       }
+      if (
+        query.questionType &&
+        !entries.some((entry) => entry.question.questionType === query.questionType)
+      ) {
+        return false;
+      }
+      if (
+        query.knowledgePoint &&
+        !entries.some((entry) => entry.question.knowledgePoint === query.knowledgePoint)
+      ) {
+        return false;
+      }
       if (query.difficulty && questionLevel(entries) !== query.difficulty) {
         return false;
       }
@@ -198,8 +211,11 @@ export class ExamBankService {
       }
       if (keyword) {
         const titleMatch = exam.title.toLowerCase().includes(keyword);
-        const stemMatch = entries.some((entry) =>
-          entry.question.stemPlain.toLowerCase().includes(keyword)
+        const stemMatch = entries.some(
+          (entry) =>
+            entry.question.stemPlain.toLowerCase().includes(keyword) ||
+            (entry.question.questionType ?? '').toLowerCase().includes(keyword) ||
+            (entry.question.knowledgePoint ?? '').toLowerCase().includes(keyword)
         );
         if (!titleMatch && !stemMatch) return false;
       }
@@ -378,7 +394,8 @@ export class ExamBankService {
       choices: choices.map((choice) => ({ key: choice.key as ChoiceKey, html: choice.html })),
       correctKey,
       skillDomain: question.skillDomain as SkillDomain,
-      skillSub: question.skillSub,
+      questionType: question.questionType,
+      knowledgePoint: question.knowledgePoint,
       sourceNote: question.sourceNote,
       difficulty: question.difficulty,
       stats,

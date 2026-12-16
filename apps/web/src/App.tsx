@@ -1,67 +1,138 @@
+import { Spin } from 'antd';
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './components/AdminLayout';
 import { RequireAuth } from './components/RequireAuth';
 import { RequireRole } from './components/RequireRole';
 import { StudentLayout } from './components/StudentLayout';
-import { AttemptReviewPage } from './pages/admin/AttemptReviewPage';
-import { ExamEditPage } from './pages/admin/ExamEditPage';
-import { ExamListPage } from './pages/admin/ExamListPage';
+import { useAuthStore } from './lib/auth-store';
 import { LoginPage } from './pages/admin/LoginPage';
-import { QuestionBankPage } from './pages/admin/QuestionBankPage';
-import { QuestionEditPage } from './pages/admin/QuestionEditPage';
-import { StudentManagePage } from './pages/admin/StudentManagePage';
-import { AttemptPage } from './pages/student/AttemptPage';
-import { AttemptReportPage } from './pages/student/AttemptReportPage';
-import { ExamEntryPage } from './pages/student/ExamEntryPage';
+
+const AdminHomePage = lazy(() =>
+  import('./pages/admin/AdminHomePage').then((module) => ({ default: module.AdminHomePage }))
+);
+const TeacherManagePage = lazy(() =>
+  import('./pages/admin/TeacherManagePage').then((module) => ({
+    default: module.TeacherManagePage,
+  }))
+);
+const ClassesPage = lazy(() =>
+  import('./pages/admin/ClassesPage').then((module) => ({ default: module.ClassesPage }))
+);
+
+// 后台页面与学生答题页按路由拆包，学生只下载自己那几页，避免首屏背上整个后台
+const AttemptBluebookPage = lazy(() =>
+  import('./pages/student/AttemptBluebookPage').then((module) => ({
+    default: module.AttemptBluebookPage,
+  }))
+);
+const AttemptReportPage = lazy(() =>
+  import('./pages/student/AttemptReportPage').then((module) => ({ default: module.AttemptReportPage }))
+);
+const ExamEntryPage = lazy(() =>
+  import('./pages/student/ExamEntryPage').then((module) => ({ default: module.ExamEntryPage }))
+);
+const AttemptReviewPage = lazy(() =>
+  import('./pages/admin/AttemptReviewPage').then((module) => ({ default: module.AttemptReviewPage }))
+);
+const ExamEditPage = lazy(() =>
+  import('./pages/admin/ExamEditPage').then((module) => ({ default: module.ExamEditPage }))
+);
+const ExamListPage = lazy(() =>
+  import('./pages/admin/ExamListPage').then((module) => ({ default: module.ExamListPage }))
+);
+const QuestionBankPage = lazy(() =>
+  import('./pages/admin/QuestionBankPage').then((module) => ({ default: module.QuestionBankPage }))
+);
+const QuestionEditPage = lazy(() =>
+  import('./pages/admin/QuestionEditPage').then((module) => ({ default: module.QuestionEditPage }))
+);
+const StudentManagePage = lazy(() =>
+  import('./pages/admin/StudentManagePage').then((module) => ({ default: module.StudentManagePage }))
+);
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center">
+      <Spin tip="正在加载页面" size="large">
+        <div className="h-16 w-40" />
+      </Spin>
+    </div>
+  );
+}
+
+function AdminEntry() {
+  const role = useAuthStore((state) => state.user?.role);
+  return <Navigate to={role === 'ADMIN' ? '/admin/dashboard' : '/admin/questions'} replace />;
+}
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/admin/login" element={<LoginPage />} />
-      <Route
-        path="/student"
-        element={
-          <RequireAuth loginPath="/login">
-            <RequireRole roles={['STUDENT']} fallbackPath="/admin/questions">
-              <StudentLayout />
-            </RequireRole>
-          </RequireAuth>
-        }
-      >
-        <Route index element={<ExamEntryPage />} />
-        <Route path="attempts/:id" element={<AttemptPage />} />
-        <Route path="attempts/:id/report" element={<AttemptReportPage />} />
-      </Route>
-      <Route
-        path="/admin"
-        element={
-          <RequireAuth loginPath="/admin/login">
-            <RequireRole roles={['TEACHER', 'ADMIN']} fallbackPath="/student">
-              <AdminLayout />
-            </RequireRole>
-          </RequireAuth>
-        }
-      >
-        <Route index element={<Navigate to="/admin/questions" replace />} />
-        <Route path="questions" element={<QuestionBankPage />} />
-        <Route path="questions/:id" element={<QuestionEditPage />} />
-        <Route path="exams" element={<ExamListPage />} />
-        <Route path="exams/:id" element={<ExamEditPage />} />
-        <Route path="students" element={<StudentManagePage />} />
-      </Route>
-      {/* 答卷复盘在新窗口独立打开，不带后台侧边栏 */}
-      <Route
-        path="/admin/attempts/:attemptId/review"
-        element={
-          <RequireAuth loginPath="/admin/login">
-            <RequireRole roles={['TEACHER', 'ADMIN']} fallbackPath="/student">
-              <AttemptReviewPage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
-      <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
+    <Suspense fallback={<PageFallback />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/admin/login" element={<Navigate to="/login" replace />} />
+        <Route
+          path="/student"
+          element={
+            <RequireAuth loginPath="/login">
+              <RequireRole roles={['STUDENT']} fallbackPath="/admin/questions">
+                <StudentLayout />
+              </RequireRole>
+            </RequireAuth>
+          }
+        >
+          <Route index element={<ExamEntryPage />} />
+          <Route path="attempts/:id" element={<AttemptBluebookPage />} />
+          <Route path="attempts/:id/report" element={<AttemptReportPage />} />
+        </Route>
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth loginPath="/login">
+              <RequireRole roles={['TEACHER', 'ADMIN']} fallbackPath="/student">
+                <AdminLayout />
+              </RequireRole>
+            </RequireAuth>
+          }
+        >
+          <Route index element={<AdminEntry />} />
+          <Route
+            path="dashboard"
+            element={
+              <RequireRole roles={['ADMIN']} fallbackPath="/admin/questions">
+                <AdminHomePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="teachers"
+            element={
+              <RequireRole roles={['ADMIN']} fallbackPath="/admin/questions">
+                <TeacherManagePage />
+              </RequireRole>
+            }
+          />
+          <Route path="questions" element={<QuestionBankPage />} />
+          <Route path="questions/:id" element={<QuestionEditPage />} />
+          <Route path="exams" element={<ExamListPage />} />
+          <Route path="exams/:id" element={<ExamEditPage />} />
+          <Route path="students" element={<StudentManagePage />} />
+          <Route path="classes" element={<ClassesPage />} />
+        </Route>
+        {/* 答卷复盘在新窗口独立打开，不带后台侧边栏 */}
+        <Route
+          path="/admin/attempts/:attemptId/review"
+          element={
+            <RequireAuth loginPath="/login">
+              <RequireRole roles={['TEACHER', 'ADMIN']} fallbackPath="/student">
+                <AttemptReviewPage />
+              </RequireRole>
+            </RequireAuth>
+          }
+        />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    </Suspense>
   );
 }

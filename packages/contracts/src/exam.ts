@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ExamClassRefSchema } from './classes';
 import { EXAM_STATUSES } from './enums';
 
 export const ExamModuleDraftSchema = z.strictObject({
@@ -72,6 +73,7 @@ export const ExamDetailSchema = z.strictObject({
   archivedAt: z.string().nullable(),
   draft: ExamDraftSchema,
   issues: z.array(ExamIssueSchema),
+  classes: z.array(ExamClassRefSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

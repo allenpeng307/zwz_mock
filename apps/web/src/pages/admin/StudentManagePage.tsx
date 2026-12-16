@@ -268,7 +268,7 @@ export function StudentManagePage() {
             }
             extra={editing ? '用户名是登录账号与应考名单的唯一标识，创建后不可修改' : '登录用，建议使用学号或姓名拼音'}
           >
-            <Input disabled={editing !== null} placeholder="例如 stu03" />
+            <Input disabled={editing !== null} placeholder="输入用户名，建议用学号或姓名拼音" />
           </Form.Item>
           <Form.Item
             label="姓名"

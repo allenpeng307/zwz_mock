@@ -47,13 +47,28 @@ function joinBlockReason(gate: JoinGate): string | null {
 export class ExamEntryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async preview(code: string, studentId: string): Promise<ExamEntryPreview> {
-    const exam = await this.findByCode(code);
-    const [rosterEntry, attempt] = await Promise.all([
+  // 入场资格来自两种应考名单：直接加入的个人，或套题所挂班级里的当前成员
+  private async isInRoster(examId: string, studentId: string): Promise<boolean> {
+    const [direct, viaClass] = await Promise.all([
       this.prisma.client.examRoster.findUnique({
-        where: { examId_studentId: { examId: exam.id, studentId } },
+        where: { examId_studentId: { examId, studentId } },
         select: { studentId: true },
       }),
+      this.prisma.client.classMember.findFirst({
+        where: {
+          studentId,
+          classGroup: { exams: { some: { examId } } },
+        },
+        select: { classId: true },
+      }),
+    ]);
+    return direct !== null || viaClass !== null;
+  }
+
+  async preview(code: string, studentId: string): Promise<ExamEntryPreview> {
+    const exam = await this.findByCode(code);
+    const [inRoster, attempt] = await Promise.all([
+      this.isInRoster(exam.id, studentId),
       this.prisma.client.attempt.findUnique({
         where: { examId_studentId: { examId: exam.id, studentId } },
         select: { id: true, status: true },
@@ -61,10 +76,12 @@ export class ExamEntryService {
     ]);
 
     const modules = exam.sections.flatMap((section) => section.modules);
+    // 已开考的学生即使后来被移出名单，也保留入场与继续作答的资格
+    const hasAccess = inRoster || attempt !== null;
     const blockReason = joinBlockReason({
       archived: exam.archivedAt !== null,
       examReady: exam.status === 'READY',
-      inRoster: rosterEntry !== null,
+      inRoster: hasAccess,
       attemptStatus: attempt?.status ?? null,
     });
 
@@ -75,7 +92,7 @@ export class ExamEntryService {
       moduleCount: modules.length,
       questionCount: modules.reduce((total, module) => total + module.questions.length, 0),
       totalSec: modules.reduce((total, module) => total + module.durationSec, 0),
-      iAmInRoster: rosterEntry !== null,
+      iAmInRoster: hasAccess,
       attemptId: attempt?.id ?? null,
       attemptStatus: attempt?.status ?? null,
       canJoinNow: blockReason === null,
@@ -86,13 +103,6 @@ export class ExamEntryService {
   async join(code: string, studentId: string): Promise<JoinResponse> {
     const exam = await this.findByCode(code);
 
-    const rosterEntry = await this.prisma.client.examRoster.findUnique({
-      where: { examId_studentId: { examId: exam.id, studentId } },
-      select: { studentId: true },
-    });
-    if (!rosterEntry) {
-      throw new ApiException('NOT_IN_ROSTER', '你不在本套题的应考名单中', 403);
-    }
     if (exam.archivedAt !== null) {
       throw new ApiException('EXAM_ARCHIVED', '本套题已归档，请联系老师', 409);
     }
@@ -111,7 +121,13 @@ export class ExamEntryService {
       if (existing.status === 'VOID') {
         throw new ApiException('ATTEMPT_VOIDED', '本次答卷已作废', 409);
       }
+      // 已经开始的答卷不受名单变动影响，随时可以继续
       return { attemptId: existing.id, resumed: true };
+    }
+
+    const inRoster = await this.isInRoster(exam.id, studentId);
+    if (!inRoster) {
+      throw new ApiException('NOT_IN_ROSTER', '你不在本套题的应考名单中', 403);
     }
 
     const snapshot = await this.buildSnapshot(exam.id);
@@ -215,7 +231,8 @@ export class ExamEntryService {
         correct: AnswerKeySchema.parse(row.answerKey).correct,
         explanationHtml: row.explanationHtml,
         skillDomain: row.skillDomain as SkillDomain,
-        skillSub: row.skillSub,
+        questionType: row.questionType,
+        knowledgePoint: row.knowledgePoint,
       };
     }
 

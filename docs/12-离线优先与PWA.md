@@ -252,8 +252,9 @@ POST /attempts/:id/submit
 
 ```jsonc
 {
-  "name": "SAT 模考系统",
-  "short_name": "SAT 模考",
+  "name": "知悟翥 模考系统",
+  "short_name": "知悟翥 模考",
+  "description": "诊断性练习用的知悟翥 模考系统，支持离线作答",
   "start_url": "/student",
   "scope": "/",
   "display": "standalone",
@@ -264,6 +265,8 @@ POST /attempts/:id/submit
   ]
 }
 ```
+
+`index.html` 标题同步为「知悟翥 模考系统」，`icon.svg` 为黑底白色宋体「翥」字图标。
 
 ### 6.2 Service Worker
 

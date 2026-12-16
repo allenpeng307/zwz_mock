@@ -43,6 +43,7 @@ import {
   computeQuestionTimes,
   computeQuestionViewSegments,
   flattenSnapshotQuestions,
+  resolveTaxonomy,
   toReportQuestion,
   type FlatSnapshotQuestion,
   type StoredAnswer,
@@ -87,6 +88,7 @@ export class AttemptService {
     return AttemptQuestionsResponseSchema.parse({
       attemptId: attempt.id,
       examTitle: attempt.exam.title,
+      examCode: attempt.exam.code,
       status: attempt.status,
       serverNowMs: nowMs,
       startedAtMs: attempt.startedAt.getTime(),
@@ -507,8 +509,14 @@ export class AttemptService {
               }),
               views: views.get(item.questionId) ?? [],
               changes: changes.get(item.questionId) ?? [],
-              skillDomain: question.skillDomain,
-              skillSub: question.skillSub,
+              ...(() => {
+                const taxonomy = resolveTaxonomy(question);
+                return {
+                  skillDomain: question.skillDomain,
+                  questionType: taxonomy.questionType,
+                  knowledgePoint: taxonomy.knowledgePoint,
+                };
+              })(),
               sourceNote: meta?.sourceNote ?? null,
               difficulty: meta?.difficulty ?? null,
               stats: {
@@ -630,7 +638,7 @@ export class AttemptService {
   private async loadAttempt(attemptId: string, studentId: string) {
     const attempt = await this.prisma.client.attempt.findUnique({
       where: { id: attemptId },
-      include: { exam: { select: { title: true } } },
+      include: { exam: { select: { title: true, code: true } } },
     });
     if (!attempt) {
       throw new ApiException('NOT_FOUND', '答卷不存在', 404);

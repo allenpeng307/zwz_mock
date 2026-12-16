@@ -7,7 +7,7 @@ type RequireAuthProps = {
   loginPath?: string;
 };
 
-export function RequireAuth({ children, loginPath = '/admin/login' }: RequireAuthProps) {
+export function RequireAuth({ children, loginPath = '/login' }: RequireAuthProps) {
   const token = useAuthStore((state) => state.token);
   const location = useLocation();
 

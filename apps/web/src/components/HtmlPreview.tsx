@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 
 const ALLOWED_TAGS = [
   'p', 'br', 'b', 'i', 'u', 'strong', 'em', 'sub', 'sup', 'span',
-  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'img', 'hr',
+  'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'img', 'hr',
 ];
 
 const ALLOWED_ATTR = ['src', 'alt', 'width', 'height', 'colspan', 'rowspan'];

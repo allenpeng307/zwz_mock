@@ -202,10 +202,12 @@ Assert-Equal 'review q2 first change at' 12000 $reviewQ2.changes[0].atMs
 Assert-Equal 'review q2 first change from empty' 'True' ($null -eq $reviewQ2.changes[0].fromChoice)
 Assert-Equal 'review q2 first change to' 'B' $reviewQ2.changes[0].toChoice
 Assert-Equal 'review q2 first change view offset' 1000 $reviewQ2.changes[0].sinceViewMs
+Assert-Equal 'review q2 first change question elapsed' 1000 $reviewQ2.changes[0].questionElapsedMs
 Assert-Equal 'review q2 second change at' 20000 $reviewQ2.changes[1].atMs
 Assert-Equal 'review q2 second change from' 'B' $reviewQ2.changes[1].fromChoice
 Assert-Equal 'review q2 second change to' 'A' $reviewQ2.changes[1].toChoice
 Assert-Equal 'review q2 second change view offset' 9000 $reviewQ2.changes[1].sinceViewMs
+Assert-Equal 'review q2 second change question elapsed' 9000 $reviewQ2.changes[1].questionElapsedMs
 Assert-Equal 'review module count' 2 (@($reviewBody.modules).Count)
 Assert-Equal 'review module 1 section' 'Reading and Writing' $reviewBody.modules[0].sectionTitle
 Assert-Equal 'review module 1 questions' 3 (@($reviewBody.modules[0].questionIds).Count)

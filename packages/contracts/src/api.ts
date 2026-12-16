@@ -139,6 +139,8 @@ export type UpdateQuestionStatusRequest = z.infer<typeof UpdateQuestionStatusReq
 export const QuestionListQuerySchema = z.strictObject({
   status: z.enum(QUESTION_STATUSES).optional(),
   skillDomain: z.enum(SKILL_DOMAINS).optional(),
+  questionType: z.string().max(120).optional(),
+  knowledgePoint: z.string().max(160).optional(),
   difficulty: z.coerce.number().int().min(1).max(5).optional(),
   keyword: z.string().max(120).optional(),
   // 逗号分隔的题目 id，组卷页用来补齐已选题目的展示信息
@@ -261,12 +263,13 @@ export const AttemptQuestionViewSchema = z.strictObject({
 });
 export type AttemptQuestionView = z.infer<typeof AttemptQuestionViewSchema>;
 
-// 学生每次改答案的记录，atMs 相对考试开始，sinceViewMs 相对本次查看开始
+// 学生每次改答案的记录，atMs 相对考试开始，sinceViewMs 相对本次查看开始，questionElapsedMs 为本题累计停留
 export const AttemptQuestionChangeSchema = z.strictObject({
   atMs: z.number().int(),
   fromChoice: z.enum(CHOICE_KEYS).nullable(),
   toChoice: z.enum(CHOICE_KEYS).nullable(),
   sinceViewMs: z.number().int().nullable(),
+  questionElapsedMs: z.number().int().min(0),
 });
 export type AttemptQuestionChange = z.infer<typeof AttemptQuestionChangeSchema>;
 
@@ -283,7 +286,8 @@ export const AttemptReviewQuestionSchema = ReportQuestionSchema.extend({
   views: z.array(AttemptQuestionViewSchema),
   changes: z.array(AttemptQuestionChangeSchema),
   skillDomain: z.enum(SKILL_DOMAINS),
-  skillSub: z.string().nullable(),
+  questionType: z.string().nullable(),
+  knowledgePoint: z.string().nullable(),
   sourceNote: z.string().nullable(),
   difficulty: z.number().int().min(1).max(5).nullable(),
   stats: AttemptReviewStatsSchema,
@@ -325,3 +329,102 @@ export const AttemptReviewSchema = z.strictObject({
   questions: z.array(AttemptReviewQuestionSchema),
 });
 export type AttemptReview = z.infer<typeof AttemptReviewSchema>;
+
+// 教师账号只由管理员维护：老师停用、改密、增删都走这一组接口
+export const TeacherRoleSchema = z.enum(['TEACHER', 'ADMIN']);
+
+export const TeacherListQuerySchema = z.strictObject({
+  keyword: z.string().max(120).optional(),
+  status: z.enum(USER_STATUSES).optional(),
+  role: TeacherRoleSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type TeacherListQuery = z.infer<typeof TeacherListQuerySchema>;
+
+export const TeacherSchema = z.strictObject({
+  id: z.string(),
+  username: z.string(),
+  displayName: z.string(),
+  role: TeacherRoleSchema,
+  status: z.enum(USER_STATUSES),
+  createdAt: IsoTimeSchema,
+  lastLoginAt: IsoTimeSchema.nullable(),
+});
+export type Teacher = z.infer<typeof TeacherSchema>;
+
+export const TeacherListResponseSchema = z.strictObject({
+  items: z.array(TeacherSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+});
+export type TeacherListResponse = z.infer<typeof TeacherListResponseSchema>;
+
+export const CreateTeacherRequestSchema = z.strictObject({
+  username: z
+    .string()
+    .trim()
+    .min(3)
+    .max(64)
+    .regex(/^[A-Za-z0-9._-]+$/),
+  displayName: z.string().trim().min(1).max(40),
+  password: z.string().min(6).max(128),
+  role: TeacherRoleSchema.default('TEACHER'),
+});
+export type CreateTeacherRequest = z.infer<typeof CreateTeacherRequestSchema>;
+
+export const UpdateTeacherRequestSchema = z.strictObject({
+  displayName: z.string().trim().min(1).max(40).optional(),
+  status: z.enum(USER_STATUSES).optional(),
+  role: TeacherRoleSchema.optional(),
+  // 只用于重置密码，留空表示不改
+  password: z.string().min(6).max(128).optional(),
+});
+export type UpdateTeacherRequest = z.infer<typeof UpdateTeacherRequestSchema>;
+
+export const DeleteTeacherResponseSchema = z.strictObject({
+  id: z.string(),
+});
+export type DeleteTeacherResponse = z.infer<typeof DeleteTeacherResponseSchema>;
+
+// 管理员首页：只读统计，不触发任何结算
+export const AdminOverviewSchema = z.strictObject({
+  users: z.strictObject({
+    students: z.number().int(),
+    teachers: z.number().int(),
+    admins: z.number().int(),
+    disabled: z.number().int(),
+  }),
+  questions: z.strictObject({
+    total: z.number().int(),
+    active: z.number().int(),
+    draft: z.number().int(),
+    flagged: z.number().int(),
+  }),
+  exams: z.strictObject({
+    total: z.number().int(),
+    ready: z.number().int(),
+    draft: z.number().int(),
+    archived: z.number().int(),
+  }),
+  attempts: z.strictObject({
+    total: z.number().int(),
+    inProgress: z.number().int(),
+    submitted: z.number().int(),
+    today: z.number().int(),
+  }),
+  recentAttempts: z.array(
+    z.strictObject({
+      attemptId: z.string(),
+      examTitle: z.string(),
+      examCode: z.string().nullable(),
+      studentName: z.string(),
+      status: z.enum(ATTEMPT_STATUSES),
+      submittedAt: IsoTimeSchema.nullable(),
+      rawScore: z.number().int().nullable(),
+      maxScore: z.number().int().nullable(),
+    })
+  ),
+});
+export type AdminOverview = z.infer<typeof AdminOverviewSchema>;

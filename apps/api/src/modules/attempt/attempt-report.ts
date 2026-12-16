@@ -33,6 +33,8 @@ export type QuestionChange = {
   fromChoice: ChoiceKey | null;
   toChoice: ChoiceKey | null;
   sinceViewMs: number | null;
+  // 做出这次选择时本题累计停留的毫秒数，多次进入同一题会把前几次的停留一起算进来
+  questionElapsedMs: number;
 };
 
 export type StoredAnswer = {
@@ -42,6 +44,30 @@ export type StoredAnswer = {
 };
 
 const EMPTY_ANSWER: StoredAnswer = { choiceKey: null, flagged: false, changeCount: 0 };
+
+// 新快照直接带 questionType / knowledgePoint；旧快照只有 skillSub（B-C 或单独的 B），在这里拆开兼容
+export function resolveTaxonomy(question: {
+  skillSub?: string | null;
+  questionType?: string | null;
+  knowledgePoint?: string | null;
+}): { questionType: string | null; knowledgePoint: string | null } {
+  const legacy = question.skillSub?.trim() ?? '';
+  let legacyType: string | null = null;
+  let legacyPoint: string | null = null;
+  if (legacy !== '') {
+    const dash = legacy.indexOf('-');
+    if (dash > 0) {
+      legacyType = legacy.slice(0, dash).trim();
+      legacyPoint = legacy.slice(dash + 1).trim() || null;
+    } else {
+      legacyType = legacy;
+    }
+  }
+  return {
+    questionType: question.questionType ?? legacyType,
+    knowledgePoint: question.knowledgePoint ?? legacyPoint,
+  };
+}
 
 export function flattenSnapshotQuestions(snapshot: AttemptSnapshot): FlatSnapshotQuestion[] {
   return snapshot.sections.flatMap((section) =>
@@ -123,6 +149,7 @@ function toChoiceKey(value: unknown): ChoiceKey | null {
 export function buildQuestionChanges(events: TimingEvent[]): Map<string, QuestionChange[]> {
   const changes = new Map<string, QuestionChange[]>();
   const lastViewStart = new Map<string, number>();
+  const segmentsByQuestion = computeQuestionViewSegments([], events);
   const ordered = [...events].sort((left, right) => left.seq - right.seq);
 
   for (const event of ordered) {
@@ -134,13 +161,32 @@ export function buildQuestionChanges(events: TimingEvent[]): Map<string, Questio
     if (event.type !== 'answer_change') continue;
 
     const payload = (event.payload ?? {}) as Record<string, unknown>;
+    const atMs = event.clientElapsedMs;
     const viewStart = lastViewStart.get(event.questionId);
+    const sinceViewMs = viewStart === undefined ? null : Math.max(0, atMs - viewStart);
+
+    // 把此前各次停留按完整时长累加，再加上本次停留到选择时刻的时长
+    let questionElapsedMs = 0;
+    let matched = false;
+    for (const segment of segmentsByQuestion.get(event.questionId) ?? []) {
+      if (atMs < segment.startMs) break;
+      if (segment.endMs !== null && atMs > segment.endMs) {
+        questionElapsedMs += segment.endMs - segment.startMs;
+        continue;
+      }
+      questionElapsedMs += atMs - segment.startMs;
+      matched = true;
+      break;
+    }
+    if (!matched) questionElapsedMs = sinceViewMs ?? 0;
+
     const list = changes.get(event.questionId) ?? [];
     list.push({
-      atMs: event.clientElapsedMs,
+      atMs,
       fromChoice: toChoiceKey(payload.from),
       toChoice: toChoiceKey(payload.to),
-      sinceViewMs: viewStart === undefined ? null : Math.max(0, event.clientElapsedMs - viewStart),
+      sinceViewMs,
+      questionElapsedMs: Math.max(0, Math.round(questionElapsedMs)),
     });
     changes.set(event.questionId, list);
   }

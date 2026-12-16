@@ -14,7 +14,10 @@ export const SnapshotQuestionSchema = z.strictObject({
   correct: ChoiceKeySchema,
   explanationHtml: z.string().nullable(),
   skillDomain: z.enum(SKILL_DOMAINS),
-  skillSub: z.string().nullable(),
+  // 旧答卷只有 skillSub（B-C 或单独的 B），新答卷写入 questionType 与 knowledgePoint
+  skillSub: z.string().nullable().optional(),
+  questionType: z.string().nullable().optional(),
+  knowledgePoint: z.string().nullable().optional(),
 });
 export type SnapshotQuestion = z.infer<typeof SnapshotQuestionSchema>;
 
@@ -77,6 +80,7 @@ export type SubmittedAnswer = z.infer<typeof SubmittedAnswerSchema>;
 export const AttemptQuestionsResponseSchema = z.strictObject({
   attemptId: z.string(),
   examTitle: z.string(),
+  examCode: z.string().nullable(),
   status: z.enum(ATTEMPT_STATUSES),
   serverNowMs: z.number().int(),
   startedAtMs: z.number().int(),

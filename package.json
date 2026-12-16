@@ -17,6 +17,7 @@
     "accept:m4": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-m4.ps1",
     "accept:offline": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-offline.ps1",
     "accept:archive": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-archive.ps1",
+    "accept:classes": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-classes.ps1",
     "check:offline": "node tools/offline-browser-check.mjs",
     "check:archive": "node tools/exam-archive-browser-check.mjs",
     "accept:pause": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-pause.ps1",

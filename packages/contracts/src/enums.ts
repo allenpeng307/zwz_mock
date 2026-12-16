@@ -26,6 +26,7 @@ export const RESPONSE_EVENT_TYPES = [
   'flag_toggle',
   'module_submit',
   'attempt_submit',
+  'attempt_leave',
 ] as const;
 export type ResponseEventType = (typeof RESPONSE_EVENT_TYPES)[number];
 

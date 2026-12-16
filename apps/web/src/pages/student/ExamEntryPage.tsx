@@ -1,19 +1,21 @@
+import { ClockCircleOutlined, FileTextOutlined } from '@ant-design/icons';
 import type { ExamEntryPreview, MyAttempt } from '@satmock/contracts';
 import {
   Alert,
   Button,
   Card,
-  Descriptions,
   Empty,
   Input,
+  Pagination,
   Space,
   Tag,
   Typography,
   message,
 } from 'antd';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { ExamCodeTag } from '../../components/ExamCodeTag';
 import { api } from '../../lib/apiClient';
+import { useLiquidGlass } from '../../lib/glass-lens';
 import type { AttemptRecord } from '../../lib/offline/attempt-record';
 import { listAttempts } from '../../lib/offline/db';
 import { useOnline } from '../../lib/offline/use-online';
@@ -21,15 +23,19 @@ import { ATTEMPT_STATUS_COLORS, ATTEMPT_STATUS_LABELS, formatDateTime, formatDur
 import { reportApiError } from '../../lib/report-error';
 
 // 首页卡片只做导航，真正的作答与报告仍在独立页面（新窗口打开）里
+const PAGE_SIZE = 30;
+
 type AttemptCard = {
   key: string;
   title: string;
+  code: string | null;
   statusText: string;
   statusColor: string;
   progressText: string;
   metaText: string;
   actionText: string;
   href: string | null;
+  sortAtMs: number;
 };
 
 function serverAttemptCard(item: MyAttempt): AttemptCard {
@@ -47,10 +53,15 @@ function serverAttemptCard(item: MyAttempt): AttemptCard {
         : item.status === 'VOID'
           ? '答卷已作废'
           : '报告未发布';
+  const sortAt =
+    item.status === 'IN_PROGRESS'
+      ? (item.lastProgressAt ?? item.startedAt)
+      : (item.submittedAt ?? item.lastProgressAt ?? item.startedAt);
 
   return {
     key: item.attemptId,
     title: item.examTitle,
+    code: item.examCode,
     statusText: ATTEMPT_STATUS_LABELS[item.status] ?? item.status,
     statusColor: ATTEMPT_STATUS_COLORS[item.status] ?? 'default',
     progressText:
@@ -67,6 +78,7 @@ function serverAttemptCard(item: MyAttempt): AttemptCard {
           : `开始于 ${formatDateTime(item.startedAt)}`,
     actionText,
     href,
+    sortAtMs: Date.parse(sortAt) || 0,
   };
 }
 
@@ -74,18 +86,21 @@ function localAttemptCard(record: AttemptRecord): AttemptCard {
   return {
     key: `local-${record.attemptId}`,
     title: record.examTitle,
+    code: record.examCode ?? null,
     statusText: record.submittedAtMs === null ? '本机未交卷' : '本机待上传',
-    statusColor: record.submittedAtMs === null ? 'blue' : 'orange',
+    statusColor: 'orange',
     progressText: '本机保存的作答记录，联网后会自动同步',
     metaText: `上次保存 ${new Date(record.updatedAtMs).toLocaleString('zh-CN', { hour12: false })}`,
     actionText: record.submittedAtMs === null ? '继续作答' : '查看上传状态',
     href: `/student/attempts/${record.attemptId}`,
+    sortAtMs: record.updatedAtMs,
   };
 }
 
 export function ExamEntryPage() {
-  const navigate = useNavigate();
   const online = useOnline();
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  useLiquidGlass(pageRef);
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<ExamEntryPreview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -93,6 +108,8 @@ export function ExamEntryPage() {
   const [localAttempts, setLocalAttempts] = useState<AttemptRecord[]>([]);
   const [myAttempts, setMyAttempts] = useState<MyAttempt[]>([]);
   const [attemptsLoading, setAttemptsLoading] = useState(true);
+  const [attemptKeyword, setAttemptKeyword] = useState('');
+  const [attemptPage, setAttemptPage] = useState(1);
 
   useEffect(() => {
     void listAttempts().then((records) =>
@@ -142,27 +159,59 @@ export function ExamEntryPage() {
   };
 
   const join = async () => {
+    const nextWindow = window.open('about:blank', '_blank');
+    if (!nextWindow) {
+      message.warning('浏览器拦截了新窗口，请允许本站弹出窗口');
+      return;
+    }
+    nextWindow.opener = null;
     setJoining(true);
     try {
       const result = await api.joinExam(code.trim());
-      navigate(`/student/attempts/${result.attemptId}`);
+      if (!nextWindow.closed) {
+        nextWindow.location.replace(`/student/attempts/${result.attemptId}`);
+      }
     } catch (error) {
+      if (!nextWindow.closed) nextWindow.close();
       reportApiError(error, '进入考试失败');
     } finally {
       setJoining(false);
     }
   };
 
-  const serverCards = myAttempts.map(serverAttemptCard);
   const knownAttempts = new Set(myAttempts.map((item) => item.attemptId));
+  const serverCards = myAttempts.map(serverAttemptCard);
   const cards = [
     ...localAttempts.filter((record) => !knownAttempts.has(record.attemptId)).map(localAttemptCard),
     ...serverCards,
-  ];
+  ].sort((left, right) => right.sortAtMs - left.sortAtMs);
+
+  const attemptSearch = attemptKeyword.trim().toLowerCase();
+  const filteredCards =
+    attemptSearch.length === 0
+      ? cards
+      : cards.filter(
+          (item) =>
+            item.title.toLowerCase().includes(attemptSearch) ||
+            (item.code ?? '').toLowerCase().includes(attemptSearch)
+        );
+  const maxPage = Math.max(1, Math.ceil(filteredCards.length / PAGE_SIZE));
+  const pagedCards = filteredCards.slice((attemptPage - 1) * PAGE_SIZE, attemptPage * PAGE_SIZE);
+
+  useEffect(() => {
+    if (attemptPage > maxPage) setAttemptPage(maxPage);
+  }, [attemptPage, maxPage]);
+
+  const previewAttemptRecord = preview?.attemptId
+    ? (myAttempts.find((item) => item.attemptId === preview.attemptId) ?? null)
+    : null;
+  const previewReportUnavailable =
+    previewAttemptRecord !== null && !previewAttemptRecord.reportAvailable;
+  const previewSubmitted = preview?.attemptStatus === 'SUBMITTED';
 
   return (
-    <Space direction="vertical" size={16} className="w-full">
-      <Card>
+    <Space ref={pageRef} direction="vertical" size={16} className="student-home-stack w-full">
+      <Card className="glass student-panel student-query-card">
         <div className="mx-auto w-full max-w-xl text-center">
           <Typography.Title level={3} className="!mb-1">
             输入试卷短码
@@ -174,7 +223,7 @@ export function ExamEntryPage() {
             <Input
               size="large"
               value={code}
-              placeholder="例如 EXAM27"
+              placeholder="输入 6 位试卷短码"
               onChange={(event) => setCode(event.target.value)}
               onPressEnter={() => void lookup()}
             />
@@ -182,6 +231,102 @@ export function ExamEntryPage() {
               查询试卷
             </Button>
           </Space.Compact>
+
+          {preview ? (
+            <div className="student-preview-result">
+              <div className="student-preview-heading">
+                <span className="student-preview-icon">
+                  <FileTextOutlined />
+                </span>
+                <h2 className="student-preview-title">{preview.examTitle}</h2>
+                <ExamCodeTag code={preview.code} className="student-preview-code" />
+              </div>
+
+              <div className="student-preview-stats">
+                <div className="student-preview-stat">
+                  <span className="student-preview-stat-label">模块数</span>
+                  <span className="student-preview-stat-value">{preview.moduleCount}</span>
+                </div>
+                <div className="student-preview-stat">
+                  <span className="student-preview-stat-label">题数</span>
+                  <span className="student-preview-stat-value">{preview.questionCount}</span>
+                </div>
+                <div className="student-preview-stat">
+                  <span className="student-preview-stat-label">总时长</span>
+                  <span className="student-preview-stat-value">{formatDuration(preview.totalSec)}</span>
+                </div>
+              </div>
+
+              {previewSubmitted ? (
+                <>
+                  <div className="student-preview-messages">
+                    {preview.joinBlockedReason ? (
+                      <div className="student-preview-note student-preview-note--neutral">
+                        {preview.joinBlockedReason}
+                      </div>
+                    ) : null}
+                    {previewReportUnavailable ? (
+                      <div className="student-preview-note student-preview-note--pending">
+                        <ClockCircleOutlined />
+                        暂时未公布测试结果
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="student-preview-actions">
+                    {preview.attemptId ? (
+                      <Button
+                        type={previewReportUnavailable ? 'default' : 'primary'}
+                        size="large"
+                        icon={<FileTextOutlined />}
+                        onClick={() =>
+                          window.open(
+                            `/student/attempts/${preview.attemptId}/report`,
+                            '_blank',
+                            'noopener,noreferrer'
+                          )
+                        }
+                      >
+                        查看报告
+                      </Button>
+                    ) : null}
+                    <Typography.Text type="secondary" className="student-preview-roster">
+                      {preview.iAmInRoster ? '你已在本套题的应考名单中' : '你不在本套题的应考名单中'}
+                    </Typography.Text>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {preview.joinBlockedReason || preview.attemptStatus === 'IN_PROGRESS' ? (
+                    <div className="student-preview-messages">
+                      {preview.joinBlockedReason ? (
+                        <Alert type="warning" showIcon message={preview.joinBlockedReason} />
+                      ) : null}
+                      {!preview.joinBlockedReason && preview.attemptStatus === 'IN_PROGRESS' ? (
+                        <Alert type="info" showIcon message="你有一份进行中的答卷，继续作答即可" />
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="student-preview-actions">
+                    {preview.attemptStatus !== 'VOID' ? (
+                      <Button
+                        type="primary"
+                        size="large"
+                        autoInsertSpace={false}
+                        loading={joining}
+                        disabled={!preview.canJoinNow}
+                        onClick={() => void join()}
+                      >
+                        {preview.attemptStatus === 'IN_PROGRESS' ? '继续作答' : '开始'}
+                      </Button>
+                    ) : null}
+                    <Typography.Text type="secondary" className="student-preview-roster">
+                      {preview.iAmInRoster ? '你已在本套题的应考名单中' : '你不在本套题的应考名单中'}
+                    </Typography.Text>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
         </div>
       </Card>
 
@@ -194,77 +339,44 @@ export function ExamEntryPage() {
         />
       )}
 
-      {preview ? (
-        <Card
-          className="mx-auto w-full max-w-3xl"
-          title={
-            <Space>
-              <span>{preview.examTitle}</span>
-              <Tag color="purple">{preview.code}</Tag>
-            </Space>
-          }
-        >
-          <Descriptions column={3} size="small">
-            <Descriptions.Item label="题数">{preview.questionCount}</Descriptions.Item>
-            <Descriptions.Item label="模块数">{preview.moduleCount}</Descriptions.Item>
-            <Descriptions.Item label="总时长">{formatDuration(preview.totalSec)}</Descriptions.Item>
-          </Descriptions>
-
-          <Space direction="vertical" size={12} className="mt-4 w-full">
-            {preview.joinBlockedReason ? (
-              <Alert type="warning" showIcon message={preview.joinBlockedReason} />
-            ) : null}
-            {!preview.joinBlockedReason && preview.attemptStatus === 'IN_PROGRESS' ? (
-              <Alert type="info" showIcon message="你有一份进行中的答卷，继续作答即可" />
-            ) : null}
-
-            <Space>
-              <Button
-                type="primary"
-                size="large"
-                loading={joining}
-                disabled={!preview.canJoinNow}
-                onClick={() => void join()}
-              >
-                {preview.attemptStatus === 'IN_PROGRESS' ? '继续考试' : '开始考试'}
-              </Button>
-              {preview.attemptStatus === 'SUBMITTED' && preview.attemptId ? (
-                <Button
-                  size="large"
-                  onClick={() => navigate(`/student/attempts/${preview.attemptId}/report`)}
-                >
-                  查看报告
-                </Button>
-              ) : null}
-              <Typography.Text type="secondary">
-                {preview.iAmInRoster ? '你已在本套题的应考名单中' : '你不在本套题的应考名单中'}
-              </Typography.Text>
-            </Space>
-          </Space>
-        </Card>
-      ) : null}
-
-      <Card title="我的套卷" loading={attemptsLoading}>
-        {cards.length === 0 ? (
+      <Card
+        title="我的套卷"
+        loading={attemptsLoading}
+        className="glass student-panel student-attempts-card"
+        extra={
+          <Input.Search
+            allowClear
+            placeholder="搜索套卷名称或短码"
+            style={{ width: 240 }}
+            onSearch={(value) => {
+              setAttemptKeyword(value);
+              setAttemptPage(1);
+            }}
+          />
+        }
+      >
+        {pagedCards.length === 0 ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={online ? '还没有做过或未完成的套卷' : '离线状态下只能查看本机保存的考试'}
+            description={
+              attemptSearch.length > 0
+                ? '没有匹配的套卷'
+                : online
+                  ? '还没有做过或未完成的套卷'
+                  : '离线状态下只能查看本机保存的考试'
+            }
           />
         ) : (
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
-            {cards.map((item) => {
+            {pagedCards.map((item) => {
               const href = item.href;
               return (
                 <Card
                   key={item.key}
                   size="small"
-                  hoverable={href !== null}
-                  className={href === null ? 'opacity-70' : undefined}
-                  onClick={
-                    href === null
-                      ? undefined
-                      : () => window.open(href, '_blank', 'noopener,noreferrer')
-                  }
+                  className={`student-attempt-card${
+                    href === null ? ' opacity-70' : ' student-attempt-card--actionable'
+                  }`}
                 >
                   <div className="flex h-full flex-col gap-2">
                     <div className="flex items-start justify-between gap-2">
@@ -275,19 +387,32 @@ export function ExamEntryPage() {
                         {item.statusText}
                       </Tag>
                     </div>
+                    {item.code ? (
+                      <div>
+                        <ExamCodeTag code={item.code} />
+                      </div>
+                    ) : null}
                     <Typography.Text type="secondary" className="text-xs">
                       {item.progressText}
                     </Typography.Text>
                     <Typography.Text type="secondary" className="text-xs">
                       {item.metaText}
                     </Typography.Text>
-                    <div className="mt-auto pt-1">
-                      <Typography.Text
-                        className={href === null ? 'text-xs text-slate-400' : 'text-xs text-blue-600'}
-                      >
-                        {item.actionText}
-                        {href === null ? '' : ' ↗'}
-                      </Typography.Text>
+                    <div className="mt-auto pt-2">
+                      {href !== null ? (
+                        <Button
+                          type="primary"
+                          className="student-attempt-action"
+                          onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}
+                        >
+                          {item.actionText}
+                          {' ↗'}
+                        </Button>
+                      ) : (
+                        <Button className="student-attempt-action" disabled>
+                          {item.actionText}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </Card>
@@ -295,6 +420,17 @@ export function ExamEntryPage() {
             })}
           </div>
         )}
+
+        <div className="mt-4 flex justify-end">
+          <Pagination
+            current={attemptPage}
+            pageSize={PAGE_SIZE}
+            total={filteredCards.length}
+            showSizeChanger={false}
+            hideOnSinglePage={false}
+            onChange={(nextPage) => setAttemptPage(nextPage)}
+          />
+        </div>
       </Card>
     </Space>
   );

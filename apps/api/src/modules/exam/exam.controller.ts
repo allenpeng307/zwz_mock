@@ -4,6 +4,7 @@ import {
   CreateExamRequestSchema,
   RosterImportRequestSchema,
   SaveExamRequestSchema,
+  SetExamClassesRequestSchema,
   UpdateExamReportSettingsRequestSchema,
   type AttemptListResponse,
   type BankExamDetail,
@@ -15,6 +16,7 @@ import {
   type RosterImportRequest,
   type RosterImportResult,
   type SaveExamRequest,
+  type SetExamClassesRequest,
   type SourceBankListResponse,
   type SourceExamDetail,
   type UpdateExamReportSettingsRequest,
@@ -104,6 +106,14 @@ export class ExamController {
     @ZodBody(RosterImportRequestSchema) dto: RosterImportRequest
   ): Promise<RosterImportResult> {
     return this.examService.importRoster(id, dto.usernames);
+  }
+
+  @Put(':id/classes')
+  setClasses(
+    @Param('id') id: string,
+    @ZodBody(SetExamClassesRequestSchema) dto: SetExamClassesRequest
+  ): Promise<ExamDetail> {
+    return this.examService.setClasses(id, dto);
   }
 
   @Post(':id/archive')

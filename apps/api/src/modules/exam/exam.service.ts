@@ -9,6 +9,7 @@ import type {
   ExamListResponse,
   ExamSummary,
   RosterImportResult,
+  SetExamClassesRequest,
   UpdateExamReportSettingsRequest,
 } from '@satmock/contracts';
 import { ApiException } from '../../common/api-error';
@@ -24,6 +25,17 @@ const EXAM_TREE_INCLUDE = {
     },
   },
   roster: { select: { studentId: true } },
+  classLinks: {
+    include: {
+      classGroup: {
+        select: {
+          id: true,
+          name: true,
+          members: { select: { studentId: true } },
+        },
+      },
+    },
+  },
   attempts: { select: { status: true } },
 } satisfies Prisma.ExamInclude;
 
@@ -64,6 +76,17 @@ function submittedCount(exam: ExamWithTree): number {
   return exam.attempts.filter((attempt) => attempt.status === 'SUBMITTED').length;
 }
 
+// 应考名单 = 单独加入的学生 + 已挂班级的全部成员，按人去重
+function rosterStudentIds(exam: ExamWithTree): Set<string> {
+  const ids = new Set(exam.roster.map((entry) => entry.studentId));
+  for (const link of exam.classLinks) {
+    for (const member of link.classGroup.members) {
+      ids.add(member.studentId);
+    }
+  }
+  return ids;
+}
+
 function toSummary(exam: ExamWithTree): ExamSummary {
   const modules = sortedSections(exam).flatMap(sortedModules);
   return {
@@ -74,7 +97,7 @@ function toSummary(exam: ExamWithTree): ExamSummary {
     questionCount: modules.reduce((total, module) => total + module.questions.length, 0),
     moduleCount: modules.length,
     totalSec: modules.reduce((total, module) => total + module.durationSec, 0),
-    rosterCount: exam.roster.length,
+    rosterCount: rosterStudentIds(exam).size,
     submittedCount: submittedCount(exam),
     attemptCount: exam.attempts.length,
     archivedAt: exam.archivedAt?.toISOString() ?? null,
@@ -94,12 +117,19 @@ function toDetail(exam: ExamWithTree, draft: ExamDraft, issues: ExamIssue[]): Ex
     showExplanation: exam.showExplanation,
     pauseOnExit: exam.pauseOnExit,
     reportPublishedAt: exam.reportPublishedAt?.toISOString() ?? null,
-    rosterCount: exam.roster.length,
+    rosterCount: rosterStudentIds(exam).size,
     submittedCount: submittedCount(exam),
     attemptCount: exam.attempts.length,
     archivedAt: exam.archivedAt?.toISOString() ?? null,
     draft,
     issues,
+    classes: exam.classLinks
+      .map((link) => ({
+        id: link.classGroup.id,
+        name: link.classGroup.name,
+        memberCount: link.classGroup.members.length,
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name)),
     createdAt: exam.createdAt.toISOString(),
     updatedAt: exam.updatedAt.toISOString(),
   };
@@ -312,6 +342,33 @@ export class ExamService {
     return this.detail(id);
   }
 
+  async setClasses(id: string, dto: SetExamClassesRequest): Promise<ExamDetail> {
+    const exam = await this.findTree(id);
+    if (exam.archivedAt !== null) {
+      throw new ApiException('EXAM_ARCHIVED', '套题已归档，恢复后才能调整应考班级', 409);
+    }
+    const classIds = [...new Set(dto.classIds)];
+    if (classIds.length > 0) {
+      const found = await this.prisma.client.classGroup.count({
+        where: { id: { in: classIds } },
+      });
+      if (found !== classIds.length) {
+        throw new ApiException('VALIDATION_FAILED', '存在无效的班级', 400);
+      }
+    }
+    const ops = [this.prisma.client.examClass.deleteMany({ where: { examId: id } })];
+    if (classIds.length > 0) {
+      ops.push(
+        this.prisma.client.examClass.createMany({
+          data: classIds.map((classId) => ({ examId: id, classId })),
+          skipDuplicates: true,
+        })
+      );
+    }
+    await this.prisma.client.$transaction(ops);
+    return this.detail(id);
+  }
+
   async importRoster(id: string, usernames: string[]): Promise<RosterImportResult> {
     const exam = await this.findTree(id);
     if (exam.archivedAt !== null) {
@@ -348,11 +405,22 @@ export class ExamService {
 
   async listAttempts(id: string): Promise<AttemptListResponse> {
     await this.findTree(id);
-    const [roster, rows] = await Promise.all([
+    const classLinks = await this.prisma.client.examClass.findMany({
+      where: { examId: id },
+      select: { classId: true },
+    });
+    const classIds = classLinks.map((link) => link.classId);
+    const [roster, classMembers, rows] = await Promise.all([
       this.prisma.client.examRoster.findMany({
         where: { examId: id },
         include: { student: { select: { username: true, displayName: true } } },
       }),
+      classIds.length === 0
+        ? Promise.resolve([])
+        : this.prisma.client.classMember.findMany({
+            where: { classId: { in: classIds } },
+            include: { student: { select: { username: true, displayName: true } } },
+          }),
       this.prisma.client.attempt.findMany({
         where: { examId: id },
         include: { student: { select: { username: true, displayName: true } } },
@@ -360,16 +428,20 @@ export class ExamService {
       }),
     ]);
 
+    const rosterStudents = new Map<string, { username: string; displayName: string }>();
+    for (const entry of roster) rosterStudents.set(entry.studentId, entry.student);
+    for (const member of classMembers) rosterStudents.set(member.studentId, member.student);
+
     const attemptByStudent = new Map(rows.map((row) => [row.studentId, row]));
     const items: AttemptListItem[] = [];
 
-    const orderedRoster = [...roster].sort((left, right) =>
-      left.student.username.localeCompare(right.student.username)
+    const orderedRoster = [...rosterStudents.entries()].sort((left, right) =>
+      left[1].username.localeCompare(right[1].username)
     );
-    for (const entry of orderedRoster) {
-      const attempt = attemptByStudent.get(entry.studentId) ?? null;
-      attemptByStudent.delete(entry.studentId);
-      items.push(this.toAttemptItem(entry.studentId, entry.student, attempt));
+    for (const [studentId, student] of orderedRoster) {
+      const attempt = attemptByStudent.get(studentId) ?? null;
+      attemptByStudent.delete(studentId);
+      items.push(this.toAttemptItem(studentId, student, attempt));
     }
 
     // 已被移出名单但仍有答卷的学生继续保留在列表里

@@ -79,6 +79,7 @@ export function AttemptReportPage() {
 
   return (
     <AttemptReviewView
+      key={id}
       review={review}
       showAnswer={showAnswer}
       onShowAnswerChange={setShowAnswer}

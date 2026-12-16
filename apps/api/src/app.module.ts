@@ -6,13 +6,24 @@ import { PrismaService } from './common/prisma.service';
 import { RolesGuard } from './common/roles.guard';
 import { AttemptModule } from './modules/attempt/attempt.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ClassesModule } from './modules/classes/classes.module';
 import { ExamModule } from './modules/exam/exam.module';
 import { QuestionModule } from './modules/question/question.module';
 import { StudentModule } from './modules/student/student.module';
 import { SystemModule } from './modules/system/system.module';
+import { TeacherModule } from './modules/teacher/teacher.module';
 
 @Module({
-  imports: [AuthModule, SystemModule, QuestionModule, ExamModule, AttemptModule, StudentModule],
+  imports: [
+    AuthModule,
+    SystemModule,
+    QuestionModule,
+    ExamModule,
+    AttemptModule,
+    StudentModule,
+    TeacherModule,
+    ClassesModule,
+  ],
   providers: [
     PrismaService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },

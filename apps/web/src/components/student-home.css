@@ -1,0 +1,974 @@
+/* Liquid-glass styling scoped to the student home pages. */
+
+.student-shell.ant-layout {
+  min-height: 100vh;
+  background-color: #e7efff;
+  background-image:
+    repeating-linear-gradient(
+      118deg,
+      rgb(255 255 255 / 0.28) 0px,
+      rgb(255 255 255 / 0.05) 42px,
+      rgb(116 160 255 / 0.15) 84px,
+      rgb(255 247 232 / 0.26) 126px,
+      rgb(255 255 255 / 0.28) 168px
+    ),
+    repeating-linear-gradient(
+      62deg,
+      rgb(255 255 255 / 0) 0px,
+      rgb(166 199 255 / 0.16) 110px,
+      rgb(255 255 255 / 0) 220px
+    ),
+    radial-gradient(ellipse 62% 52% at 88% 2%, rgb(92 139 255 / 0.42) 0%, rgb(92 139 255 / 0) 70%),
+    radial-gradient(ellipse 56% 56% at 8% 16%, rgb(255 251 242 / 0.9) 0%, rgb(255 251 242 / 0) 70%),
+    radial-gradient(ellipse 62% 54% at 76% 94%, rgb(150 190 255 / 0.46) 0%, rgb(150 190 255 / 0) 72%),
+    linear-gradient(135deg, #f8f3e9 0%, #eaf2ff 36%, #c8deff 70%, #f2ecdf 100%);
+  background-attachment: fixed;
+  background-size: cover;
+}
+
+.student-shell.ant-layout.student-shell--wallpaper {
+  background-color: #dbe7ff;
+  background-image: none;
+}
+
+.student-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #9dbffa 0%, #dfe9ff 38%, #f4ebdd 72%, #8bb1f0 100%);
+  pointer-events: none;
+}
+
+.student-wallpaper .login-wallpaper__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Student top bar ---------- */
+
+.student-shell .student-topbar.ant-layout-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.62);
+  background: rgb(244 248 255 / 0.54);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.82),
+    inset 0 -1px 0 rgb(255 255 255 / 0.25),
+    0 8px 26px rgb(36 74 160 / 0.12);
+  line-height: normal;
+}
+
+.student-shell .student-logo {
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: #111111;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 7px 16px rgb(0 0 0 / 0.24);
+  color: #ffffff;
+  font-family: 'Songti SC', STSong, SimSun, 'Noto Serif SC', serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.student-shell .student-brand-name.ant-typography {
+  color: #0b1f4d;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.student-shell .student-user {
+  color: rgb(12 33 76 / 0.82);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.student-shell .student-logout.ant-btn {
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.72);
+  background: rgb(255 255 255 / 0.42);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 4px 12px rgb(36 74 160 / 0.1);
+  color: #0b1f4d;
+  font-weight: 600;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.student-shell .student-logout.ant-btn:hover {
+  border-color: rgb(255 255 255 / 0.92);
+  background: rgb(255 255 255 / 0.62);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.86),
+    0 7px 16px rgb(36 74 160 / 0.15);
+  color: #0b1f4d;
+}
+
+.student-shell .student-logout.ant-btn:focus-visible {
+  outline: 3px solid rgb(79 125 255 / 0.42);
+  outline-offset: 2px;
+}
+
+/* ---------- Wallpaper toggle ---------- */
+
+.student-wallpaper-toggle {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
+  display: inline-flex;
+  width: 50px;
+  height: 50px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.78);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.56);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.86),
+    0 10px 26px rgb(28 65 148 / 0.2);
+  color: #0b1f4d;
+  font-size: 20px;
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease,
+    color 0.2s ease;
+}
+
+.student-wallpaper-toggle:hover {
+  background: rgb(255 255 255 / 0.72);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.92),
+    0 14px 30px rgb(28 65 148 / 0.25);
+  transform: translateY(-2px);
+}
+
+.student-wallpaper-toggle--on {
+  border-color: rgb(255 255 255 / 0.34);
+  background: rgb(11 27 66 / 0.76);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    0 12px 28px rgb(11 28 76 / 0.32);
+  color: #ffffff;
+}
+
+.student-wallpaper-toggle--on:hover {
+  background: rgb(11 27 66 / 0.86);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 16px 34px rgb(11 28 76 / 0.38);
+}
+
+.student-wallpaper-toggle:focus-visible {
+  outline: 3px solid rgb(79 125 255 / 0.42);
+  outline-offset: 3px;
+}
+
+/* ---------- Page content and glass panels ---------- */
+
+.student-home {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1120px;
+  flex: 1;
+  margin: 0 auto;
+  padding: 34px 24px 96px;
+}
+
+.student-home .ant-space-vertical {
+  width: 100%;
+}
+
+.student-home .ant-card.student-panel {
+  overflow: hidden;
+}
+
+.student-home .ant-card.student-panel > .ant-card-head {
+  min-height: 64px;
+  padding: 0 26px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.55);
+  background: transparent;
+  color: #0b1f4d;
+}
+
+.student-home .ant-card.student-panel > .ant-card-head .ant-card-head-title {
+  padding: 18px 0;
+  color: #0b1f4d;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.student-home .ant-card.student-panel > .ant-card-head .ant-card-extra {
+  padding: 12px 0;
+}
+
+.student-home .ant-card.student-panel > .ant-card-body {
+  padding: 24px 26px;
+}
+
+.student-home .ant-card.student-query-card > .ant-card-body {
+  padding: 34px 30px 32px;
+}
+
+.student-home .student-preview-result {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 26px;
+  padding-top: 24px;
+  border-top: 1px solid rgb(255 255 255 / 0.62);
+  text-align: center;
+}
+
+.student-home .student-preview-heading {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 12px;
+}
+
+.student-home .student-preview-icon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(255 255 255 / 0.8);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgb(30 73 207 / 0.95), rgb(91 142 255 / 0.92));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.42),
+    0 8px 18px rgb(30 73 207 / 0.24);
+  color: #ffffff;
+  font-size: 20px;
+}
+
+.student-home .student-preview-title {
+  margin: 0;
+  color: #071b45;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.student-home .student-preview-result .ant-tag.student-preview-code {
+  padding: 2px 12px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.student-home .student-preview-stats {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.student-home .student-preview-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 15px 12px;
+  border: 1px solid rgb(255 255 255 / 0.7);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.46), rgb(236 246 255 / 0.24));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.78),
+    0 6px 16px rgb(28 65 148 / 0.07);
+}
+
+.student-home .student-preview-stat-label {
+  color: rgb(20 45 98 / 0.64);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.student-home .student-preview-stat-value {
+  color: #071c47;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.student-home .student-preview-messages {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.student-home .student-preview-result .ant-alert {
+  max-width: 100%;
+  align-items: center;
+  padding: 9px 14px;
+  text-align: left;
+}
+
+.student-home .student-preview-note {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border: 1px solid rgb(255 255 255 / 0.68);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.4);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.72);
+  color: #1e3f76;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.student-home .student-preview-note--pending {
+  border-color: rgb(244 208 147 / 0.8);
+  background: rgb(255 248 233 / 0.62);
+  color: #86530e;
+}
+
+.student-home .student-preview-actions {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 18px;
+  margin-top: 22px;
+}
+
+.student-home .student-preview-actions .ant-btn {
+  min-width: 136px;
+  height: 46px;
+  padding: 0 24px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.student-home .student-preview-roster.ant-typography {
+  color: rgb(15 39 88 / 0.72);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.student-home .student-query-card h3.ant-typography {
+  color: #0b1f4d;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.student-home .ant-typography.ant-typography-secondary {
+  color: rgb(17 42 90 / 0.68);
+}
+
+.student-home .student-query-card .ant-typography-secondary {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* ---------- Inputs ---------- */
+
+.student-home .ant-input,
+.student-home .ant-input-affix-wrapper {
+  border-color: rgb(255 255 255 / 0.72);
+  background: rgb(255 255 255 / 0.44);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 6px 18px rgb(25 55 130 / 0.06);
+  color: #071c47;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.student-home .ant-input:hover,
+.student-home .ant-input-affix-wrapper:hover {
+  border-color: rgb(96 143 255 / 0.72);
+  background: rgb(255 255 255 / 0.55);
+}
+
+.student-home .ant-input:focus,
+.student-home .ant-input-focused,
+.student-home .ant-input-affix-wrapper-focused {
+  border-color: #4f7dff;
+  background: rgb(255 255 255 / 0.62);
+  box-shadow:
+    0 0 0 4px rgb(74 119 255 / 0.16),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+
+.student-home .ant-input::placeholder {
+  color: rgb(24 45 86 / 0.5);
+}
+
+.student-home .ant-input-prefix,
+.student-home .ant-input-suffix {
+  color: rgb(23 50 108 / 0.58);
+}
+
+.student-home .student-query-card .ant-space-compact {
+  width: 100%;
+}
+
+.student-home .student-query-card .ant-space-compact .ant-input {
+  height: 50px;
+  padding: 0 18px;
+  border-radius: 16px 0 0 16px;
+  font-size: 16px;
+}
+
+.student-home .student-query-card .ant-space-compact .ant-btn {
+  height: 50px;
+  padding: 0 24px;
+  border-radius: 0 16px 16px 0;
+  font-size: 16px;
+}
+
+.student-home .student-attempts-card .ant-card-head-wrapper {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.student-home .student-attempts-card .ant-input-search {
+  display: inline-flex;
+  height: 40px;
+  max-width: 100%;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.72);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.42);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 6px 18px rgb(25 55 130 / 0.06);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.student-home .student-attempts-card .ant-input-search:focus-within {
+  border-color: #4f7dff;
+  background: rgb(255 255 255 / 0.58);
+  box-shadow:
+    0 0 0 4px rgb(74 119 255 / 0.16),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+
+.student-home .student-attempts-card .ant-input-search .ant-input-group {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  background: transparent;
+}
+
+.student-home .student-attempts-card .ant-input-search .ant-input-affix-wrapper,
+.student-home .student-attempts-card .ant-input-search .ant-input-affix-wrapper:hover,
+.student-home .student-attempts-card .ant-input-search .ant-input-affix-wrapper-focused {
+  height: 38px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px 0 14px;
+  border: none;
+  border-radius: 999px 0 0 999px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.student-home .student-attempts-card .ant-input-search .ant-input,
+.student-home .student-attempts-card .ant-input-search .ant-input:hover,
+.student-home .student-attempts-card .ant-input-search .ant-input:focus {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.student-home .student-attempts-card .ant-input-search .ant-input-group-addon {
+  display: flex;
+  width: auto;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 3px 0 0;
+  background: transparent;
+}
+
+.student-home .student-attempts-card .ant-input-search .ant-input-search-button.ant-btn {
+  display: inline-flex;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: rgb(23 50 108 / 0.72);
+}
+
+.student-home .student-attempts-card .ant-input-search .ant-input-search-button.ant-btn:hover {
+  background: rgb(79 125 255 / 0.12);
+  box-shadow: none;
+  color: #1f4ed8;
+  transform: none;
+}
+
+/* ---------- Buttons ---------- */
+
+.student-home .ant-btn {
+  font-weight: 600;
+  transition:
+    transform 0.2s ease,
+    filter 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.student-home .ant-btn-default {
+  border: 1px solid rgb(255 255 255 / 0.72);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.42);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 6px 16px rgb(25 55 130 / 0.08);
+  color: #0b1f4d;
+}
+
+.student-home .ant-btn-default:hover {
+  border-color: rgb(255 255 255 / 0.95);
+  background: rgb(255 255 255 / 0.62);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.86),
+    0 9px 20px rgb(25 55 130 / 0.12);
+  color: #0b1f4d;
+  transform: translateY(-1px);
+}
+
+.student-home .ant-btn-primary:not(:disabled) {
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1f4ed8 0%, #3f73f7 55%, #6d9aff 100%);
+  box-shadow:
+    0 12px 26px rgb(37 80 200 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+  color: #ffffff;
+}
+
+.student-home .ant-btn-primary:not(:disabled):hover {
+  background: linear-gradient(135deg, #1f4ed8 0%, #3f73f7 55%, #6d9aff 100%);
+  box-shadow:
+    0 16px 30px rgb(37 80 200 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / 0.4);
+  color: #ffffff;
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.student-home .ant-btn-primary:disabled {
+  border: 1px solid rgb(255 255 255 / 0.48);
+  border-radius: 14px;
+  background: rgb(191 209 244 / 0.68);
+  box-shadow: none;
+  color: rgb(255 255 255 / 0.9);
+}
+
+.student-home .ant-btn:focus-visible {
+  outline: 3px solid rgb(79 125 255 / 0.42);
+  outline-offset: 2px;
+}
+
+/* ---------- Alerts / tags ---------- */
+
+.student-home .ant-alert {
+  border: 1px solid rgb(255 255 255 / 0.55);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.34);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65);
+}
+
+.student-home .ant-alert-warning {
+  border-color: rgb(255 226 173 / 0.75);
+  background: rgb(255 247 230 / 0.5);
+}
+
+.student-home .ant-alert-info {
+  border-color: rgb(176 208 255 / 0.7);
+  background: rgb(232 242 255 / 0.5);
+}
+
+.student-home .ant-alert .ant-alert-message {
+  color: #0b1f4d;
+  font-weight: 600;
+}
+
+.student-home .ant-alert .ant-alert-description {
+  color: rgb(18 43 92 / 0.72);
+}
+
+.student-home .ant-tag {
+  border-width: 1px;
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.student-home .ant-tag-purple,
+.student-home .exam-code-tag.ant-tag {
+  border-color: rgb(198 166 255 / 0.78);
+  background: rgb(243 233 255 / 0.8);
+  color: #6b21a8;
+}
+
+.student-home .ant-tag-blue {
+  border-color: rgb(139 177 255 / 0.7);
+  background: rgb(220 234 255 / 0.75);
+  color: #1d4fd8;
+}
+
+.student-home .ant-tag-green {
+  border-color: rgb(133 215 178 / 0.72);
+  background: rgb(220 247 235 / 0.75);
+  color: #0d6b47;
+}
+
+.student-home .ant-tag-orange {
+  border-color: rgb(244 190 112 / 0.75);
+  background: rgb(255 240 214 / 0.8);
+  color: #a3530a;
+}
+
+.student-home .ant-tag-red {
+  border-color: rgb(246 164 156 / 0.7);
+  background: rgb(255 230 226 / 0.78);
+  color: #b42318;
+}
+
+.student-home .ant-tag-default {
+  border-color: rgb(190 205 235 / 0.75);
+  background: rgb(240 245 255 / 0.72);
+  color: #2c4a86;
+}
+
+/* ---------- Attempt cards ---------- */
+
+.student-home .ant-card.student-attempt-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  border-radius: 20px;
+  border: 1px solid rgb(255 255 255 / 0.74);
+  background-color: rgb(255 253 248 / 0.46);
+  background-image: linear-gradient(
+    145deg,
+    rgb(255 255 255 / 0.52) 0%,
+    rgb(238 246 255 / 0.32) 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / 0.82),
+    inset -1px -1px 0 rgb(255 255 255 / 0.35),
+    0 0 0 0.5px rgb(20 50 120 / 0.09),
+    0 10px 26px rgb(31 68 150 / 0.11);
+  color: #0b1f4d;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.student-home .ant-card.student-attempt-card > .ant-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 18px;
+}
+
+.student-home .student-attempt-card > .ant-card-body > div {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+.student-home .ant-card.student-attempt-card--actionable:hover {
+  border-color: rgb(255 255 255 / 0.92);
+  background-color: rgb(255 254 250 / 0.6);
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / 0.94),
+    0 0 0 0.5px rgb(36 83 190 / 0.16),
+    0 16px 34px rgb(31 68 150 / 0.17);
+  transform: translateY(-2px);
+}
+
+.student-home .student-attempt-card .student-attempt-action.ant-btn {
+  display: flex;
+  width: calc(100% - 16px);
+  min-width: 0;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  margin: 2px auto 0;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.student-home .student-attempt-card .student-attempt-action.ant-btn:disabled {
+  border: 1px solid rgb(255 255 255 / 0.45);
+  background: rgb(255 255 255 / 0.22);
+  box-shadow: none;
+  color: rgb(16 40 88 / 0.5);
+}
+
+.student-home .student-attempt-card .ant-typography strong {
+  color: #0b1f4d;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.student-home .student-attempt-card .ant-typography.ant-typography-secondary {
+  color: rgb(17 42 90 / 0.7);
+}
+
+/* ---------- Empty state and pagination ---------- */
+
+.student-home .ant-empty-description {
+  color: rgb(18 43 92 / 0.65);
+}
+
+.student-home .ant-empty-image {
+  opacity: 0.75;
+}
+
+.student-home .ant-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.student-home .ant-pagination .ant-pagination-item {
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.32);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+
+.student-home .ant-pagination .ant-pagination-item a {
+  color: #123064;
+  font-weight: 600;
+}
+
+.student-home .ant-pagination .ant-pagination-item:hover {
+  border-color: rgb(96 143 255 / 0.72);
+  background: rgb(255 255 255 / 0.5);
+}
+
+.student-home .ant-pagination .ant-pagination-item-active {
+  border-color: transparent;
+  background: linear-gradient(135deg, #1f4ed8 0%, #3f73f7 55%, #6d9aff 100%);
+  box-shadow: 0 6px 16px rgb(37 80 200 / 0.25);
+}
+
+.student-home .ant-pagination .ant-pagination-item-active a {
+  color: #ffffff;
+}
+
+.student-home .ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+.student-home .ant-pagination .ant-pagination-next .ant-pagination-item-link {
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.32);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6);
+  color: #123064;
+}
+
+.student-home .ant-pagination .ant-pagination-disabled .ant-pagination-item-link {
+  border-color: rgb(255 255 255 / 0.36);
+  background: rgb(255 255 255 / 0.14);
+  color: rgb(18 48 100 / 0.3);
+}
+
+@media (max-width: 720px) {
+  .student-shell .student-topbar.ant-layout-header {
+    height: 60px;
+    padding: 0 14px;
+  }
+
+  .student-shell .student-logo {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+    border-radius: 11px;
+    font-size: 19px;
+  }
+
+  .student-shell .student-brand-name.ant-typography {
+    font-size: 15px;
+  }
+
+  .student-shell .student-user {
+    display: none;
+  }
+
+  .student-home {
+    padding: 18px 14px 84px;
+  }
+
+  .student-wallpaper-toggle {
+    right: 16px;
+    bottom: 16px;
+    width: 46px;
+    height: 46px;
+    font-size: 18px;
+  }
+
+  .student-home .ant-card.student-panel > .ant-card-body {
+    padding: 18px 16px;
+  }
+
+  .student-home .ant-card.student-query-card > .ant-card-body {
+    padding: 24px 16px 22px;
+  }
+
+  .student-home .ant-card.student-panel > .ant-card-head {
+    padding: 0 16px;
+  }
+
+  .student-home .student-query-card h3.ant-typography {
+    font-size: 22px;
+  }
+
+  .student-home .student-preview-result {
+    margin-top: 22px;
+    padding-top: 20px;
+  }
+
+  .student-home .student-preview-title {
+    font-size: 21px;
+  }
+
+  .student-home .student-preview-icon {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+    border-radius: 13px;
+    font-size: 17px;
+  }
+
+  .student-home .student-preview-stats {
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .student-home .student-preview-stat {
+    padding: 12px 6px;
+    border-radius: 14px;
+  }
+
+  .student-home .student-preview-stat-label {
+    font-size: 12px;
+  }
+
+  .student-home .student-preview-stat-value {
+    font-size: 18px;
+  }
+
+  .student-home .student-query-card .ant-space-compact .ant-input,
+  .student-home .student-query-card .ant-space-compact .ant-btn {
+    height: 46px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .student-shell .student-topbar.ant-layout-header,
+  .student-home .ant-card.student-attempt-card,
+  .student-wallpaper-toggle {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .student-shell .student-topbar.ant-layout-header {
+    background: rgb(244 248 255 / 0.95);
+  }
+
+  .student-home .ant-card.student-attempt-card {
+    background-color: rgb(241 247 255 / 0.92);
+  }
+
+  .student-wallpaper-toggle:not(.student-wallpaper-toggle--on) {
+    background: rgb(241 247 255 / 0.94);
+  }
+
+  .student-wallpaper-toggle--on {
+    background: rgb(11 27 66 / 0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .student-home .ant-btn,
+  .student-home .ant-card.student-attempt-card,
+  .student-shell .student-logout.ant-btn,
+  .student-wallpaper-toggle {
+    transition: none;
+  }
+
+  .student-home .ant-btn-primary:not(:disabled):hover,
+  .student-home .ant-btn-default:hover,
+  .student-home .ant-card.student-attempt-card--actionable:hover,
+  .student-wallpaper-toggle:hover {
+    transform: none;
+  }
+}

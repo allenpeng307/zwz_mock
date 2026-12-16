@@ -1,6 +1,6 @@
 import { hashPassword, prisma } from '@satmock/db';
 
-// 老师/管理员账号不进后台页面维护，部署时用这条命令创建
+// 首次部署时用它创建第一个管理员账号；之后教师与管理员都在后台「教师」页维护
 async function main(): Promise<void> {
   const [username, displayName, password, roleArg] = process.argv.slice(2);
   const role = roleArg === 'ADMIN' ? 'ADMIN' : 'TEACHER';

@@ -9,6 +9,7 @@ import {
   type QuestionListResponse,
   type QuestionRecord,
   type QuestionStatus,
+  type QuestionTaxonomyResponse,
   type SkillDomain,
 } from '@satmock/contracts';
 import { z } from 'zod';
@@ -30,7 +31,8 @@ function toRecord(row: Question): QuestionRecord {
     answerKey: AnswerKeySchema.parse(row.answerKey),
     explanationHtml: row.explanationHtml,
     skillDomain: row.skillDomain as SkillDomain,
-    skillSub: row.skillSub,
+    questionType: row.questionType,
+    knowledgePoint: row.knowledgePoint,
     difficulty: row.difficulty,
     sourceNote: row.sourceNote,
     createdAt: row.createdAt.toISOString(),
@@ -46,7 +48,8 @@ function toListItem(
     externalId: row.externalId,
     status: row.status,
     skillDomain: row.skillDomain as SkillDomain,
-    skillSub: row.skillSub,
+    questionType: row.questionType,
+    knowledgePoint: row.knowledgePoint,
     difficulty: row.difficulty,
     sourceNote: row.sourceNote,
     stemPreview: row.stemPlain.slice(0, 120),
@@ -72,6 +75,8 @@ export class QuestionService {
     const where: Prisma.QuestionWhereInput = {};
     if (query.status) where.status = query.status;
     if (query.skillDomain) where.skillDomain = query.skillDomain;
+    if (query.questionType) where.questionType = query.questionType;
+    if (query.knowledgePoint) where.knowledgePoint = query.knowledgePoint;
     if (query.difficulty) where.difficulty = query.difficulty;
     if (query.ids) {
       const ids = query.ids
@@ -83,7 +88,8 @@ export class QuestionService {
     if (query.keyword) {
       where.OR = [
         { stemPlain: { contains: query.keyword, mode: 'insensitive' } },
-        { skillSub: { contains: query.keyword, mode: 'insensitive' } },
+        { questionType: { contains: query.keyword, mode: 'insensitive' } },
+        { knowledgePoint: { contains: query.keyword, mode: 'insensitive' } },
         { externalId: { contains: query.keyword, mode: 'insensitive' } },
       ];
     }
@@ -104,6 +110,31 @@ export class QuestionService {
       total,
       page: query.page,
       pageSize: query.pageSize,
+    };
+  }
+
+  async taxonomy(): Promise<QuestionTaxonomyResponse> {
+    const [types, points] = await Promise.all([
+      this.prisma.client.question.findMany({
+        where: { questionType: { not: null } },
+        select: { questionType: true },
+        distinct: ['questionType'],
+        orderBy: { questionType: 'asc' },
+      }),
+      this.prisma.client.question.findMany({
+        where: { knowledgePoint: { not: null } },
+        select: { knowledgePoint: true },
+        distinct: ['knowledgePoint'],
+        orderBy: { knowledgePoint: 'asc' },
+      }),
+    ]);
+    return {
+      questionTypes: types
+        .map((row) => row.questionType)
+        .filter((value): value is string => value !== null && value !== ''),
+      knowledgePoints: points
+        .map((row) => row.knowledgePoint)
+        .filter((value): value is string => value !== null && value !== ''),
     };
   }
 
@@ -165,7 +196,8 @@ export class QuestionService {
       } as unknown as Prisma.InputJsonValue,
       explanationHtml: input.explanationHtml ? sanitizeRichHtml(input.explanationHtml) : null,
       skillDomain: input.skillDomain,
-      skillSub: input.skillSub ?? null,
+      questionType: input.questionType ?? null,
+      knowledgePoint: input.knowledgePoint ?? null,
       difficulty: input.difficulty ?? null,
       sourceNote: input.sourceNote ?? null,
     };

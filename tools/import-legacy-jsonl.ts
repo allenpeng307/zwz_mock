@@ -8,7 +8,7 @@ import { buildDemoExam, prisma, toPlainText } from '@satmock/db';
 
 const ALLOWED_TAGS = [
   'p', 'br', 'b', 'i', 'u', 'strong', 'em', 'sub', 'sup', 'span',
-  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'img', 'hr',
+  'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'img', 'hr',
 ];
 
 const ALLOWED_ATTRIBUTES = {
@@ -27,6 +27,21 @@ const DOMAIN_MAP: Record<string, SkillDomain> = {
   'Advanced Math': 'MATH_ADVANCED_MATH',
   'Problem-Solving and Data Analysis': 'MATH_PROBLEM_SOLVING_AND_DATA_ANALYSIS',
   'Geometry and Trigonometry': 'MATH_GEOMETRY_AND_TRIGONOMETRY',
+};
+
+// 部分题目 qtype 为空时，按 knowledge 的题型前缀反查所属领域
+const QUESTION_TYPE_DOMAIN: Record<string, string> = {
+  'Words in Context': 'Craft and Structure',
+  'Text Structure and Purpose': 'Craft and Structure',
+  'Cross-Text Connections': 'Craft and Structure',
+  'Central Ideas and Details': 'Information and Ideas',
+  'Command of Evidence': 'Information and Ideas',
+  'Inferences': 'Information and Ideas',
+  'Quantitative Evidence': 'Information and Ideas',
+  'Boundaries': 'Standard English Conventions',
+  'Form, Structure, and Sense': 'Standard English Conventions',
+  'Transitions': 'Expression of Ideas',
+  'Rhetorical Synthesis': 'Expression of Ideas',
 };
 
 const CHOICE_KEYS = ['A', 'B', 'C', 'D'] as const;
@@ -327,7 +342,8 @@ function convert(
       return served === null ? match : `${prefix}${quote}${served}${quote}`;
     });
 
-  let passageHtml = cleanHtml(raw.readingMaterial);
+  // 旧导出把 HTML 内容放在 *JME 字段里，普通字段为空；两套字段都读，优先普通字段
+  let passageHtml = cleanHtml(raw.readingMaterial) ?? cleanHtml(raw.readingMaterialJME);
   if (passageHtml !== null) passageHtml = rewriteImages(passageHtml, 'readingMaterial');
   const titlePic = cleanText(raw.titlePic);
   if (titlePic) {
@@ -335,7 +351,7 @@ function convert(
     if (served) passageHtml = `${imageHtml(served)}${passageHtml ?? ''}`;
   }
 
-  let stemHtml = cleanHtml(raw.content);
+  let stemHtml = cleanHtml(raw.content) ?? cleanHtml(raw.contentJME);
   if (stemHtml !== null) stemHtml = rewriteImages(stemHtml, 'content');
   const contentPic = cleanText(raw.contentPic);
   if (contentPic) {
@@ -366,20 +382,74 @@ function convert(
 
   if (!passageHtml && !stemHtml) errors.push('阅读材料与题干都为空');
 
-  const qtype = String(raw.qtype ?? '');
-  const domainPrefix = qtype.split('-')[0]?.trim() ?? '';
+  // knowledge 形如 B-C，B 与 C 都可能自带连字符，优先按已知题型前缀切分
+  const knowledgeList = Array.isArray(raw.knowledges) ? raw.knowledges : [];
+  const knowledgeRaw = cleanText(knowledgeList[0]?.knowledge) ?? '';
+
+  const qtypeRaw = cleanText(raw.qtype) ?? '';
+  let domainPrefix = '';
+  let questionType: string | null = null;
+  let qtypeMissing = false;
+  if (qtypeRaw !== '') {
+    const domainDash = qtypeRaw.indexOf('-');
+    domainPrefix = (domainDash >= 0 ? qtypeRaw.slice(0, domainDash) : qtypeRaw).trim();
+    const typePart = domainDash >= 0 ? qtypeRaw.slice(domainDash + 1).trim() : '';
+    questionType = typePart === '' ? null : typePart;
+    if (questionType === null) errors.push(`qtype 缺少题型（B 部分）：${qtypeRaw}`);
+  } else {
+    qtypeMissing = true;
+  }
+
+  let knowledgeType = '';
+  let knowledgePoint: string | null = null;
+  if (knowledgeRaw !== '') {
+    const knownTypes = [questionType, ...Object.keys(QUESTION_TYPE_DOMAIN)]
+      .filter((item): item is string => typeof item === 'string' && item !== '')
+      .sort((left, right) => right.length - left.length);
+    const matchedType = knownTypes.find((item) => knowledgeRaw.startsWith(`${item}-`));
+    if (matchedType !== undefined) {
+      knowledgeType = matchedType;
+      const rest = knowledgeRaw.slice(matchedType.length + 1).trim();
+      knowledgePoint = rest === '' ? null : rest;
+    } else {
+      const pointDash = knowledgeRaw.indexOf('-');
+      knowledgeType = (pointDash >= 0 ? knowledgeRaw.slice(0, pointDash) : knowledgeRaw).trim();
+      const rest = pointDash >= 0 ? knowledgeRaw.slice(pointDash + 1).trim() : '';
+      knowledgePoint = rest === '' ? null : rest;
+    }
+  }
+
+  if (qtypeMissing) {
+    if (knowledgeType !== '') {
+      // 部分图表题 qtype 为空，按 knowledge 的题型前缀补出题型并反查领域
+      questionType = knowledgeType;
+      domainPrefix = QUESTION_TYPE_DOMAIN[knowledgeType] ?? '';
+      if (domainPrefix === '') {
+        errors.push(`knowledge 的题型无法推断领域：${knowledgeRaw}`);
+      } else {
+        warnings.push(`qtype 为空，已按题型 ${knowledgeType} 推断领域 ${domainPrefix}`);
+      }
+    } else {
+      errors.push('qtype 与 knowledge 都为空，无法确定题型与领域');
+    }
+  }
   const skillDomain = DOMAIN_MAP[domainPrefix];
   if (!skillDomain) errors.push(`qtype 前缀无法映射到官方 domain：${domainPrefix || '(空)'}`);
 
-  const knowledgeList = Array.isArray(raw.knowledges) ? raw.knowledges : [];
-  const skillSub = cleanText(knowledgeList[0]?.knowledge);
+  if (knowledgeRaw === '') {
+    warnings.push('缺少知识点（knowledges 为空）');
+  } else if (knowledgePoint === null) {
+    warnings.push(`knowledge 缺少知识点（C 部分）：${knowledgeRaw}`);
+  } else if (questionType !== null && knowledgeType !== '' && knowledgeType !== questionType) {
+    warnings.push(`知识点前缀与题型不一致：${knowledgeType} / ${questionType}`);
+  }
 
   const sortedOptions = options
     .slice()
     .sort((a: RawQuestion, b: RawQuestion) => Number(a.order) - Number(b.order));
 
   const choices = sortedOptions.map((option: RawQuestion, index: number) => {
-    let html = cleanHtml(option.option) ?? '';
+    let html = cleanHtml(option.option) ?? cleanHtml(option.optJME) ?? '';
     if (html !== '') html = rewriteImages(html, 'option');
     const optionPic = cleanText(option.pic);
     if (optionPic) {
@@ -436,7 +506,8 @@ function convert(
     answerKey: { type: 'single_choice', correct },
     explanationHtml,
     skillDomain,
-    skillSub,
+    questionType,
+    knowledgePoint,
     difficulty,
     sourceNote: `${cleanText(raw.zhenti) ?? meta.sourceExamTitle} · 原题号 ${sourceOrder}`,
   };
@@ -601,13 +672,43 @@ async function commit(
   });
 
   let created = 0;
+  let updated = 0;
   let skipped = 0;
   let imagesCopied = 0;
 
   for (const row of ready) {
     const existing = await prisma.question.findUnique({ where: { externalId: row.externalId } });
     if (existing) {
-      skipped += 1;
+      // 只补原先缺失的内容（旧版导入漏读 *JME 字段），不覆盖老师改过的内容
+      const payload = row.payload!;
+      const patch: {
+        passageHtml?: string;
+        passagePlain?: string;
+        stemHtml?: string;
+        stemPlain?: string;
+        questionType?: string;
+        knowledgePoint?: string;
+      } = {};
+      if (existing.passageHtml === null && payload.passageHtml !== null) {
+        patch.passageHtml = payload.passageHtml;
+        patch.passagePlain = toPlainText(payload.passageHtml);
+      }
+      if (existing.stemHtml.trim() === '' && payload.stemHtml.trim() !== '') {
+        patch.stemHtml = payload.stemHtml;
+        patch.stemPlain = toPlainText(payload.stemHtml);
+      }
+      if (existing.questionType === null && payload.questionType) {
+        patch.questionType = payload.questionType;
+      }
+      if (existing.knowledgePoint === null && payload.knowledgePoint) {
+        patch.knowledgePoint = payload.knowledgePoint;
+      }
+      if (Object.keys(patch).length > 0) {
+        await prisma.question.update({ where: { id: existing.id }, data: patch });
+        updated += 1;
+      } else {
+        skipped += 1;
+      }
       continue;
     }
 
@@ -664,7 +765,7 @@ async function commit(
 
   console.log('');
   console.log(
-    `真题卷 ${sourceExam.title} · ${sourceModule.title}：新建 ${created} 题，跳过 ${skipped} 题（已存在）`
+    `真题卷 ${sourceExam.title} · ${sourceModule.title}：新建 ${created} 题，补全缺失内容 ${updated} 题，跳过 ${skipped} 题（已存在且完整）`
   );
   console.log(`图片落盘 ${imagesCopied} 张（同内容只存一份）`);
   console.log(`演示卷已重建：${demo.examTitle}，${demo.questionCount} 题 / ${demo.durationSec} 秒`);

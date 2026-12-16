@@ -1,5 +1,6 @@
 import {
   DeleteOutlined,
+  DownOutlined,
   PlusOutlined,
   SaveOutlined,
   CheckCircleOutlined,
@@ -9,10 +10,10 @@ import {
 import {
   ExamIssueSchema,
   QUESTION_STATUSES,
-  SKILL_DOMAINS,
   type AttemptListItem,
   type BankExamDetail,
   type BankExamSummary,
+  type ClassGroup,
   type ExamDetail,
   type ExamDraft,
   type ExamIssue,
@@ -47,6 +48,8 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
+import { ExamCodeTag } from '../../components/ExamCodeTag';
+import { QuestionInlineDetail } from '../../components/QuestionInlineDetail';
 import { ApiError, api } from '../../lib/apiClient';
 import {
   ATTEMPT_STATUS_COLORS,
@@ -60,9 +63,9 @@ import {
   formatDuration,
   formatDurationMs,
   formatPercent,
-  skillDomainLabel,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
+import { useTaxonomy } from '../../lib/use-taxonomy';
 
 function extractIssues(details: unknown): ExamIssue[] {
   const holder = details as { issues?: unknown } | null;
@@ -85,6 +88,7 @@ function flattenModules(draft: ExamDraft): ExamModuleDraft[] {
 export function ExamEditPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const taxonomy = useTaxonomy();
   const [detail, setDetail] = useState<ExamDetail | null>(null);
   const [draft, setDraft] = useState<ExamDraft | null>(null);
   const [issues, setIssues] = useState<ExamIssue[]>([]);
@@ -92,6 +96,9 @@ export function ExamEditPage() {
   const [attempts, setAttempts] = useState<AttemptListItem[]>([]);
   const [rosterText, setRosterText] = useState('');
   const [importing, setImporting] = useState(false);
+  const [allClasses, setAllClasses] = useState<ClassGroup[]>([]);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [savingClasses, setSavingClasses] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -101,6 +108,7 @@ export function ExamEditPage() {
   const [poolQuery, setPoolQuery] = useState<QuestionListQuery>({ page: 1, pageSize: 10 });
   const [poolData, setPoolData] = useState<QuestionListResponse | null>(null);
   const [poolLoading, setPoolLoading] = useState(false);
+  const [expandedPoolIds, setExpandedPoolIds] = useState<Set<string>>(new Set());
   const [questionCache, setQuestionCache] = useState<Record<string, QuestionListItem>>({});
   const cacheRequested = useRef<Set<string>>(new Set());
 
@@ -131,6 +139,7 @@ export function ExamEditPage() {
         setDetail(examDetail);
         setDraft(examDetail.draft);
         setIssues(examDetail.issues);
+        setSelectedClassIds(examDetail.classes.map((item) => item.id));
         setActiveModuleKey(examDetail.draft.sections[0]?.modules[0]?.moduleKey ?? null);
       })
       .catch((error: unknown) => {
@@ -144,6 +153,19 @@ export function ExamEditPage() {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listClasses()
+      .then((response) => {
+        if (!cancelled) setAllClasses(response.items);
+      })
+      .catch((error: unknown) => reportApiError(error, '加载班级列表失败'));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const mergeQuestions = useCallback((items: QuestionListItem[]) => {
     setQuestionCache((current) => {
@@ -513,6 +535,22 @@ export function ExamEditPage() {
     }
   };
 
+  const saveExamClasses = async () => {
+    if (!id) return;
+    setSavingClasses(true);
+    try {
+      const updated = await api.setExamClasses(id, selectedClassIds);
+      setDetail(updated);
+      message.success('应考班级已保存');
+      await loadAttempts();
+    } catch (error) {
+      if (error instanceof ApiError) message.error(error.message);
+      else reportApiError(error, '保存应考班级失败');
+    } finally {
+      setSavingClasses(false);
+    }
+  };
+
   const attemptColumns: ColumnsType<AttemptListItem> = [
     {
       title: '学生',
@@ -599,9 +637,7 @@ export function ExamEditPage() {
           title={
             <Space>
               <Typography.Text strong>考试入口</Typography.Text>
-              <Typography.Text code copyable>
-                {detail.code ?? '未生成短码'}
-              </Typography.Text>
+              <ExamCodeTag code={detail.code} emptyText="未生成短码" />
             </Space>
           }
           extra={
@@ -661,12 +697,41 @@ export function ExamEditPage() {
                   value={rosterText}
                   disabled={isArchived}
                   onChange={(event) => setRosterText(event.target.value)}
-                  placeholder="填写学生用户名，支持空格、逗号或换行分隔，例如 stu01 stu02"
+                  placeholder="输入学生用户名，多个用空格、逗号或换行分隔"
                 />
                 <Button loading={importing} disabled={isArchived} onClick={() => void importRoster()}>
                   导入名单
                 </Button>
               </Space.Compact>
+              <div className="mt-3">
+                <Typography.Text type="secondary">或按班级加入</Typography.Text>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    disabled={isArchived}
+                    className="min-w-[320px] flex-1"
+                    placeholder="选择班级，班级里的学生都可以凭短码进入"
+                    value={selectedClassIds}
+                    onChange={setSelectedClassIds}
+                    options={allClasses.map((item) => ({
+                      value: item.id,
+                      label: `${item.name}（${item.memberCount} 人）`,
+                    }))}
+                    notFoundContent="还没有班级，请先到「班级」页创建"
+                  />
+                  <Button
+                    loading={savingClasses}
+                    disabled={isArchived}
+                    onClick={() => void saveExamClasses()}
+                  >
+                    保存班级
+                  </Button>
+                </div>
+                <Typography.Text type="secondary" className="text-xs">
+                  班级成员变动即时生效；学生一旦开考，即使之后被移出班级也能继续作答并查看结果。
+                </Typography.Text>
+              </div>
             </div>
 
             <Table<AttemptListItem>
@@ -902,8 +967,8 @@ export function ExamEditPage() {
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Input.Search
                   allowClear
-                  placeholder="搜索题干或知识点"
-                  className="w-[40%] min-w-[12rem]"
+                  placeholder="搜索题干、题型或知识点"
+                  className="w-[32%] min-w-[12rem]"
                   onSearch={(value) => {
                     setPoolQuery((current) => ({
                       ...current,
@@ -916,17 +981,36 @@ export function ExamEditPage() {
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  placeholder="全部领域"
-                  className="w-[26%] min-w-[9rem]"
-                  value={poolQuery.skillDomain}
-                  options={SKILL_DOMAINS.map((domain) => ({
-                    value: domain,
-                    label: skillDomainLabel(domain),
+                  placeholder="全部题型"
+                  className="w-[20%] min-w-[9rem]"
+                  value={poolQuery.questionType}
+                  options={taxonomy.questionTypes.map((type) => ({
+                    value: type,
+                    label: type,
                   }))}
-                  onChange={(skillDomain) =>
+                  onChange={(questionType) =>
                     setPoolQuery((current) => ({
                       ...current,
-                      skillDomain: skillDomain ?? undefined,
+                      questionType: questionType ?? undefined,
+                      page: 1,
+                    }))
+                  }
+                />
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="全部知识点"
+                  className="w-[22%] min-w-[10rem]"
+                  value={poolQuery.knowledgePoint}
+                  options={taxonomy.knowledgePoints.map((point) => ({
+                    value: point,
+                    label: point,
+                  }))}
+                  onChange={(knowledgePoint) =>
+                    setPoolQuery((current) => ({
+                      ...current,
+                      knowledgePoint: knowledgePoint ?? undefined,
                       page: 1,
                     }))
                   }
@@ -970,59 +1054,96 @@ export function ExamEditPage() {
                   ) : (
                     (poolData?.items ?? []).map((question) => {
                       const selected = activeModule.questionIds.includes(question.id);
+                      const poolExpanded = expandedPoolIds.has(question.id);
                       const accuracy =
                         question.stat && question.stat.exposureCount > 0
                           ? question.stat.correctCount / question.stat.exposureCount
                           : null;
                       return (
-                        <label
+                        <div
                           key={question.id}
-                          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition ${
+                          className={`rounded-lg border transition ${
                             selected
                               ? 'border-blue-400 bg-blue-50'
                               : 'border-slate-200 bg-white hover:border-slate-300'
                           }`}
                         >
-                          <Checkbox
-                            className="mt-0.5"
-                            checked={selected}
-                            disabled={isReady}
-                            onChange={(event) =>
-                              togglePoolQuestion(question.id, event.target.checked)
-                            }
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Tag className="m-0">{skillDomainLabel(question.skillDomain)}</Tag>
-                              <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
-                              <Tag
-                                color={QUESTION_STATUS_COLORS[question.status]}
-                                className="m-0"
-                              >
-                                {QUESTION_STATUS_LABELS[question.status]}
-                              </Tag>
-                              {question.hasPassage ? <Tag className="m-0">含材料</Tag> : null}
-                              <span className="text-xs text-slate-500">
-                                正确率
-                                <span className="ml-1 font-medium text-slate-800">
-                                  {formatPercent(accuracy)}
+                          <label className="flex cursor-pointer items-start gap-3 p-3">
+                            <Checkbox
+                              className="mt-0.5"
+                              checked={selected}
+                              disabled={isReady}
+                              onChange={(event) =>
+                                togglePoolQuestion(question.id, event.target.checked)
+                              }
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {question.questionType && (
+                                  <Tag color="blue" className="m-0">
+                                    {question.questionType}
+                                  </Tag>
+                                )}
+                                {question.knowledgePoint && (
+                                  <Tag className="m-0">{question.knowledgePoint}</Tag>
+                                )}
+                                <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
+                                <Tag
+                                  color={QUESTION_STATUS_COLORS[question.status]}
+                                  className="m-0"
+                                >
+                                  {QUESTION_STATUS_LABELS[question.status]}
+                                </Tag>
+                                {question.hasPassage ? <Tag className="m-0">含材料</Tag> : null}
+                                <span className="text-xs text-slate-500">
+                                  正确率
+                                  <span className="ml-1 font-medium text-slate-800">
+                                    {formatPercent(accuracy)}
+                                  </span>
                                 </span>
-                              </span>
-                              <span className="text-xs text-slate-500">
-                                平均用时
-                                <span className="ml-1 font-medium text-slate-800">
-                                  {formatDurationMs(question.stat?.avgTimeMs ?? null)}
+                                <span className="text-xs text-slate-500">
+                                  平均用时
+                                  <span className="ml-1 font-medium text-slate-800">
+                                    {formatDurationMs(question.stat?.avgTimeMs ?? null)}
+                                  </span>
                                 </span>
-                              </span>
+                              </div>
+                              <div className="mt-1 line-clamp-2 text-sm text-slate-700">
+                                {question.stemPreview || '（无题干文本）'}
+                              </div>
+                              <div className="mt-1 truncate text-xs text-slate-400">
+                                {question.sourceNote ?? question.id}
+                              </div>
                             </div>
-                            <div className="mt-1 line-clamp-2 text-sm text-slate-700">
-                              {question.stemPreview || '（无题干文本）'}
+                            <Button
+                              type="text"
+                              size="small"
+                              aria-label={poolExpanded ? '收起题目详情' : '展开题目详情'}
+                              title={poolExpanded ? '收起' : '展开题目详情'}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setExpandedPoolIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(question.id)) next.delete(question.id);
+                                  else next.add(question.id);
+                                  return next;
+                                });
+                              }}
+                            >
+                              <DownOutlined
+                                className={`text-xs text-slate-500 transition-transform ${
+                                  poolExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </Button>
+                          </label>
+                          {poolExpanded ? (
+                            <div className="border-t border-slate-200 px-3 pb-3 pt-3">
+                              <QuestionInlineDetail questionId={question.id} />
                             </div>
-                            <div className="mt-1 truncate text-xs text-slate-400">
-                              {question.sourceNote ?? question.id}
-                            </div>
-                          </div>
-                        </label>
+                          ) : null}
+                        </div>
                       );
                     })
                   )}
