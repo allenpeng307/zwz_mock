@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import sanitizeHtml from 'sanitize-html';
 import type { SkillDomain } from '@satmock/contracts';
 import { QuestionInputSchema, type QuestionInput } from '@satmock/contracts';
@@ -42,6 +43,13 @@ const QUESTION_TYPE_DOMAIN: Record<string, string> = {
   'Form, Structure, and Sense': 'Standard English Conventions',
   'Transitions': 'Expression of Ideas',
   'Rhetorical Synthesis': 'Expression of Ideas',
+};
+
+const QTYPE_ALIASES: Record<string, { domain: string; questionType: string }> = {
+  '动词时态/语气/语态': {
+    domain: 'Standard English Conventions',
+    questionType: 'Form, Structure, and Sense',
+  },
 };
 
 const CHOICE_KEYS = ['A', 'B', 'C', 'D'] as const;
@@ -382,7 +390,7 @@ function convert(
 
   if (!passageHtml && !stemHtml) errors.push('阅读材料与题干都为空');
 
-  // knowledge 形如 B-C，B 与 C 都可能自带连字符，优先按已知题型前缀切分
+  // knowledge 形如 B-C 或 A-B，A 与 B 都可能自带连字符，优先按已知题型前缀切分
   const knowledgeList = Array.isArray(raw.knowledges) ? raw.knowledges : [];
   const knowledgeRaw = cleanText(knowledgeList[0]?.knowledge) ?? '';
 
@@ -390,7 +398,12 @@ function convert(
   let domainPrefix = '';
   let questionType: string | null = null;
   let qtypeMissing = false;
-  if (qtypeRaw !== '') {
+  const qtypeAlias = qtypeRaw === '' ? undefined : QTYPE_ALIASES[qtypeRaw];
+  if (qtypeAlias) {
+    domainPrefix = qtypeAlias.domain;
+    questionType = qtypeAlias.questionType;
+    warnings.push(`qtype ${qtypeRaw} 已按别名映射为 ${domainPrefix} / ${questionType}`);
+  } else if (qtypeRaw !== '') {
     const domainDash = qtypeRaw.indexOf('-');
     domainPrefix = (domainDash >= 0 ? qtypeRaw.slice(0, domainDash) : qtypeRaw).trim();
     const typePart = domainDash >= 0 ? qtypeRaw.slice(domainDash + 1).trim() : '';
@@ -400,30 +413,42 @@ function convert(
     qtypeMissing = true;
   }
 
+  let knowledgeDomain = '';
+  let knowledgeBody = knowledgeRaw;
+  if (knowledgeRaw !== '') {
+    const matchedDomain = Object.keys(DOMAIN_MAP).find((domain) => knowledgeRaw.startsWith(`${domain}-`));
+    if (matchedDomain) {
+      knowledgeDomain = matchedDomain;
+      knowledgeBody = knowledgeRaw.slice(matchedDomain.length + 1).trim();
+    }
+  }
+
   let knowledgeType = '';
   let knowledgePoint: string | null = null;
-  if (knowledgeRaw !== '') {
+  if (knowledgeBody !== '') {
     const knownTypes = [questionType, ...Object.keys(QUESTION_TYPE_DOMAIN)]
       .filter((item): item is string => typeof item === 'string' && item !== '')
       .sort((left, right) => right.length - left.length);
-    const matchedType = knownTypes.find((item) => knowledgeRaw.startsWith(`${item}-`));
+    const matchedType = knownTypes.find(
+      (item) => knowledgeBody === item || knowledgeBody.startsWith(`${item}-`)
+    );
     if (matchedType !== undefined) {
       knowledgeType = matchedType;
-      const rest = knowledgeRaw.slice(matchedType.length + 1).trim();
+      const rest = knowledgeBody === matchedType ? '' : knowledgeBody.slice(matchedType.length + 1).trim();
       knowledgePoint = rest === '' ? null : rest;
     } else {
-      const pointDash = knowledgeRaw.indexOf('-');
-      knowledgeType = (pointDash >= 0 ? knowledgeRaw.slice(0, pointDash) : knowledgeRaw).trim();
-      const rest = pointDash >= 0 ? knowledgeRaw.slice(pointDash + 1).trim() : '';
+      const pointDash = knowledgeBody.indexOf('-');
+      knowledgeType = (pointDash >= 0 ? knowledgeBody.slice(0, pointDash) : knowledgeBody).trim();
+      const rest = pointDash >= 0 ? knowledgeBody.slice(pointDash + 1).trim() : '';
       knowledgePoint = rest === '' ? null : rest;
     }
   }
 
   if (qtypeMissing) {
     if (knowledgeType !== '') {
-      // 部分图表题 qtype 为空，按 knowledge 的题型前缀补出题型并反查领域
+      // 部分题目 qtype 为空，按 knowledge 的题型前缀补出题型并反查领域
       questionType = knowledgeType;
-      domainPrefix = QUESTION_TYPE_DOMAIN[knowledgeType] ?? '';
+      domainPrefix = knowledgeDomain || QUESTION_TYPE_DOMAIN[knowledgeType] || '';
       if (domainPrefix === '') {
         errors.push(`knowledge 的题型无法推断领域：${knowledgeRaw}`);
       } else {
@@ -618,7 +643,8 @@ function printReport(
 async function commit(
   rows: ConvertedRow[],
   meta: SourceMeta,
-  fileName: string
+  fileName: string,
+  rebuildDemo: boolean
 ): Promise<void> {
   const ready = rows.filter((row) => row.payload !== null);
   const teacher = await prisma.user.findUniqueOrThrow({ where: { username: 'teacher' } });
@@ -761,27 +787,37 @@ async function commit(
     },
   });
 
-  const demo = await buildDemoExam();
-
   console.log('');
   console.log(
     `真题卷 ${sourceExam.title} · ${sourceModule.title}：新建 ${created} 题，补全缺失内容 ${updated} 题，跳过 ${skipped} 题（已存在且完整）`
   );
   console.log(`图片落盘 ${imagesCopied} 张（同内容只存一份）`);
-  console.log(`演示卷已重建：${demo.examTitle}，${demo.questionCount} 题 / ${demo.durationSec} 秒`);
-  console.log(`演示卷短码：${demo.code}`);
+  if (rebuildDemo) {
+    const demo = await buildDemoExam();
+    console.log(`演示卷已重建：${demo.examTitle}，${demo.questionCount} 题 / ${demo.durationSec} 秒`);
+    console.log(`演示卷短码：${demo.code}`);
+  } else {
+    console.log('已跳过演示卷重建（--no-demo）');
+  }
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const filePath = args.find((arg) => !arg.startsWith('--'));
-  const shouldCommit = args.includes('--commit');
-  const labelIndex = args.indexOf('--label');
+export type ImportLegacyFileOptions = {
+  labelOverride?: string | null;
+  commit: boolean;
+  rebuildDemo?: boolean;
+  skipInvalidRows?: boolean;
+};
 
-  if (!filePath) {
-    throw new Error('用法：tsx tools/import-legacy-jsonl.ts <文件路径> [--label 来源标签] [--commit]');
-  }
+export type ImportLegacyFileResult = {
+  clean: boolean;
+  failedRows: number;
+  manifestErrorCount: number;
+};
 
+export async function importLegacyFile(
+  filePath: string,
+  options: ImportLegacyFileOptions
+): Promise<ImportLegacyFileResult> {
   const raw = readFileSync(filePath, 'utf8');
   const entries = raw
     .split(/\r?\n/)
@@ -793,7 +829,7 @@ async function main(): Promise<void> {
   if (!metaEntry) {
     throw new Error('首行缺少 __meta__，无法确定真题卷与真题 module');
   }
-  const labelOverride = labelIndex >= 0 ? args[labelIndex + 1] ?? null : null;
+  const labelOverride = options.labelOverride ?? null;
   const meta = parseMeta(metaEntry.raw.__meta__, labelOverride ?? cleanText(metaEntry.raw.__meta__.label));
 
   const manifest = loadImageManifest(filePath);
@@ -810,26 +846,68 @@ async function main(): Promise<void> {
       )
     );
 
+  const failedRows = rows.filter((row) => row.payload === null).length;
   const clean = printReport(rows, meta, basename(filePath), manifest.errors);
+  const result: ImportLegacyFileResult = {
+    clean,
+    failedRows,
+    manifestErrorCount: manifest.errors.length,
+  };
 
-  if (!shouldCommit) {
+  if (!options.commit) {
     console.log('');
     console.log('当前为预览模式，未写入数据库。确认无误后加 --commit 执行导入。');
-    return;
+    return result;
   }
 
-  if (!clean) {
+  const skipInvalidRows = options.skipInvalidRows === true && manifest.errors.length === 0;
+  if (!clean && !skipInvalidRows) {
     throw new Error('存在无法转换的题目或图片，已中止导入。请先修正数据或补齐 images.jsonl。');
   }
+  if (failedRows > 0) {
+    console.log(`按 --skip-invalid-rows 跳过 ${failedRows} 道存在阻断错误的题目。`);
+  }
 
-  await commit(rows, meta, basename(filePath));
+  await commit(rows, meta, basename(filePath), options.rebuildDemo !== false);
+  return result;
 }
 
-main()
-  .then(async () => {
-    await prisma.$disconnect();
-  })
-  .catch(async (error) => {
-    await prisma.$disconnect();
-    throw error;
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const labelIndex = args.indexOf('--label');
+  const labelValueIndex = labelIndex >= 0 ? labelIndex + 1 : -1;
+  const filePath = args.find(
+    (arg, index) => !arg.startsWith('--') && index !== labelValueIndex
+  );
+  const shouldCommit = args.includes('--commit');
+  const rebuildDemo = !args.includes('--no-demo');
+  const skipInvalidRows = args.includes('--skip-invalid-rows');
+
+  if (!filePath) {
+    throw new Error(
+      '用法：tsx tools/import-legacy-jsonl.ts <文件路径> [--label 来源标签] [--commit] [--no-demo] [--skip-invalid-rows]'
+    );
+  }
+
+  const labelOverride = labelIndex >= 0 ? args[labelIndex + 1] ?? null : null;
+  await importLegacyFile(filePath, {
+    labelOverride,
+    commit: shouldCommit,
+    rebuildDemo,
+    skipInvalidRows,
   });
+}
+
+const isEntryPoint =
+  process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
+
+if (isEntryPoint) {
+  main()
+    .then(async () => {
+      await prisma.$disconnect();
+    })
+    .catch(async (error) => {
+      await prisma.$disconnect();
+      throw error;
+    });
+}
