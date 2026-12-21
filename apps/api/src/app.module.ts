@@ -12,6 +12,7 @@ import { QuestionModule } from './modules/question/question.module';
 import { StudentModule } from './modules/student/student.module';
 import { SystemModule } from './modules/system/system.module';
 import { TeacherModule } from './modules/teacher/teacher.module';
+import { WrongQuestionModule } from './modules/wrong-question/wrong-question.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { TeacherModule } from './modules/teacher/teacher.module';
     StudentModule,
     TeacherModule,
     ClassesModule,
+    WrongQuestionModule,
   ],
   providers: [
     PrismaService,

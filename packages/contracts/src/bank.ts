@@ -10,7 +10,6 @@ export const BankStatsSchema = z.strictObject({
   medianScorePercent: z.number().nullable(),
   scoreVariance: z.number().nullable(),
   medianTimeMs: z.number().int().nullable(),
-  discrimination: z.number().nullable(),
 });
 export type BankStats = z.infer<typeof BankStatsSchema>;
 
@@ -28,16 +27,13 @@ export const BankQuestionRefStatsSchema = z.strictObject({
   correctRate: z.number().int().min(0).max(100).nullable(),
   // 作答样本量
   sampleSize: z.number().int().min(0).nullable(),
-  discrimination: z.number().nullable(),
 });
 export type BankQuestionRefStats = z.infer<typeof BankQuestionRefStatsSchema>;
 
-// 原题库自带的整组统计，module 一级才有中位分与难度等级
+// 原题库自带的整组统计，module 一级才有中位分
 export const BankModuleRefStatsSchema = z.strictObject({
   correctRate: z.number().int().min(0).max(100).nullable(),
   medianScore: z.number().nullable(),
-  discrimination: z.number().nullable(),
-  level: z.number().int().min(1).max(5).nullable(),
 });
 export type BankModuleRefStats = z.infer<typeof BankModuleRefStatsSchema>;
 
@@ -55,7 +51,6 @@ export const BankQuestionSchema = z.strictObject({
   questionType: z.string().nullable(),
   knowledgePoint: z.string().nullable(),
   sourceNote: z.string().nullable(),
-  difficulty: z.number().int().min(1).max(5).nullable(),
   stats: BankStatsSchema,
   refStats: BankQuestionRefStatsSchema.nullable(),
   choiceStats: z.array(BankChoiceStatSchema),
@@ -70,7 +65,6 @@ export const BankModuleSummarySchema = z.strictObject({
   durationSec: z.number().int(),
   allowReview: z.boolean(),
   timed: z.boolean(),
-  difficultyLabel: z.string().nullable(),
   stats: BankStatsSchema,
 });
 export type BankModuleSummary = z.infer<typeof BankModuleSummarySchema>;
@@ -102,11 +96,9 @@ export const BankQuerySchema = z.strictObject({
   skillDomain: z.enum(SKILL_DOMAINS).optional(),
   questionType: z.string().max(120).optional(),
   knowledgePoint: z.string().max(160).optional(),
-  // 平均难度归并后的档位 1-5
-  difficulty: z.coerce.number().int().min(1).max(5).optional(),
   status: z.enum(EXAM_STATUSES).optional(),
   keyword: z.string().max(120).optional(),
-  sortBy: z.enum(['accuracy', 'discrimination', 'medianScore', 'medianTime', 'updatedAt']).optional(),
+  sortBy: z.enum(['accuracy', 'medianScore', 'medianTime', 'updatedAt']).optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
 });
 export type BankQuery = z.infer<typeof BankQuerySchema>;

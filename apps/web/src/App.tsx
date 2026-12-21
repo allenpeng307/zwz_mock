@@ -32,6 +32,16 @@ const AttemptReportPage = lazy(() =>
 const ExamEntryPage = lazy(() =>
   import('./pages/student/ExamEntryPage').then((module) => ({ default: module.ExamEntryPage }))
 );
+const WrongQuestionListPage = lazy(() =>
+  import('./pages/student/WrongQuestionListPage').then((module) => ({
+    default: module.WrongQuestionListPage,
+  }))
+);
+const WrongQuestionAnalysisPage = lazy(() =>
+  import('./pages/student/WrongQuestionAnalysisPage').then((module) => ({
+    default: module.WrongQuestionAnalysisPage,
+  }))
+);
 const AttemptReviewPage = lazy(() =>
   import('./pages/admin/AttemptReviewPage').then((module) => ({ default: module.AttemptReviewPage }))
 );
@@ -85,6 +95,11 @@ export default function App() {
           <Route index element={<ExamEntryPage />} />
           <Route path="attempts/:id" element={<AttemptBluebookPage />} />
           <Route path="attempts/:id/report" element={<AttemptReportPage />} />
+          <Route path="wrong-questions" element={<WrongQuestionListPage />} />
+          <Route
+            path="wrong-questions/:attemptId/:questionId"
+            element={<WrongQuestionAnalysisPage />}
+          />
         </Route>
         <Route
           path="/admin"

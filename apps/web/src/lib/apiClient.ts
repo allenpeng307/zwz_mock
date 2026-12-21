@@ -28,6 +28,7 @@ import {
   QuestionTaxonomyResponseSchema,
   RemoveClassMemberResponseSchema,
   RosterImportResultSchema,
+  SaveWrongQuestionAnalysisRequestSchema,
   SourceBankListResponseSchema,
   SourceExamDetailSchema,
   StudentListResponseSchema,
@@ -36,6 +37,8 @@ import {
   TeacherListResponseSchema,
   TeacherSchema,
   UpdateTeacherRequestSchema,
+  WrongQuestionAnalysisSchema,
+  WrongQuestionListResponseSchema,
   type AdminOverview,
   type AttemptQuestionsResponse,
   type AttemptReview,
@@ -69,6 +72,8 @@ import {
   type UpdateExamReportSettingsRequest,
   type UpdateStudentRequest,
   type CreateStudentRequest,
+  type SaveWrongQuestionAnalysisRequest,
+  type WrongQuestionListQuery,
 } from '@satmock/contracts';
 import type { z } from 'zod';
 import { useAuthStore } from './auth-store';
@@ -101,6 +106,12 @@ async function request<T>(path: string, options: RequestOptions<T>): Promise<T> 
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+
+  // 服务端在每次已认证请求上签发续期令牌，通过响应头回传
+  const renewedToken = response.headers.get('x-access-token');
+  if (renewedToken) {
+    useAuthStore.getState().setToken(renewedToken);
+  }
 
   const payload: unknown = await response.json();
 
@@ -276,6 +287,27 @@ export const api = {
 
   getStudentReview: (attemptId: string): Promise<AttemptReview> =>
     request(`/attempts/${attemptId}/review`, { schema: AttemptReviewSchema }),
+
+  listWrongQuestions: (query: WrongQuestionListQuery) =>
+    request(`/wrong-questions${toQueryString({ ...query })}`, {
+      schema: WrongQuestionListResponseSchema,
+    }),
+
+  getWrongQuestionAnalysis: (attemptId: string, questionId: string) =>
+    request(`/wrong-questions/${attemptId}/${questionId}/analysis`, {
+      schema: WrongQuestionAnalysisSchema,
+    }),
+
+  saveWrongQuestionAnalysis: (
+    attemptId: string,
+    questionId: string,
+    dto: SaveWrongQuestionAnalysisRequest
+  ) =>
+    request(`/wrong-questions/${attemptId}/${questionId}/analysis`, {
+      method: 'PUT',
+      body: dto,
+      schema: WrongQuestionAnalysisSchema,
+    }),
 
   previewExam: (code: string) =>
     request(`/student/exam/${encodeURIComponent(code)}`, { schema: ExamEntryPreviewSchema }),

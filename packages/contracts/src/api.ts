@@ -229,6 +229,8 @@ export const AttemptListItemSchema = z.strictObject({
   status: z.string(),
   rawScore: z.number().int().nullable(),
   maxScore: z.number().int().nullable(),
+  wrongQuestionCount: z.number().int(),
+  analyzedWrongQuestionCount: z.number().int(),
   startedAt: IsoTimeSchema.nullable(),
   submittedAt: IsoTimeSchema.nullable(),
 });
@@ -277,7 +279,6 @@ export type AttemptQuestionChange = z.infer<typeof AttemptQuestionChangeSchema>;
 export const AttemptReviewStatsSchema = z.strictObject({
   accuracy: z.number().nullable(),
   medianTimeMs: z.number().int().nullable(),
-  discrimination: z.number().nullable(),
 });
 export type AttemptReviewStats = z.infer<typeof AttemptReviewStatsSchema>;
 
@@ -292,6 +293,7 @@ export const AttemptReviewQuestionSchema = ReportQuestionSchema.extend({
   difficulty: z.number().int().min(1).max(5).nullable(),
   stats: AttemptReviewStatsSchema,
   choiceStats: z.array(BankChoiceStatSchema),
+  analysisHtml: z.string().nullable(),
 });
 export type AttemptReviewQuestion = z.infer<typeof AttemptReviewQuestionSchema>;
 

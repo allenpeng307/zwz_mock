@@ -45,14 +45,12 @@ apps/api/src/
 
 | 项 | 值 |
 |---|---|
-| Access Token | JWT，HS256，**30 分钟**，含 `{ sub, role, iat, exp }` |
-| Refresh Token | 不透明随机串（32 字节），存 DB，**90 天**，可吊销 |
-| 存储（客户端） | 仅主进程内存 + 加密落盘（Windows DPAPI / macOS Keychain） |
-| 刷新 | 主进程在 access 过期前 5 分钟静默刷新 |
+| Access Token | JWT，HS256，**滑动 1 小时**，含 `{ sub, role, iat, exp }` |
+| 续期 | 每次已认证请求在响应头 `x-access-token` 返回新签发的 1 小时令牌，前端写入本地登录状态 |
+| 空闲续期 | 学生在页面有交互操作时，前端每 10 分钟调用一次 `/auth/me` 续期 |
+| 过期 | 连续 1 小时无操作且无请求后令牌过期，下一次请求返回 `401 TOKEN_EXPIRED`，前端清除登录状态并跳转登录页 |
 
-**为什么 refresh 给 90 天**：学生可能整场考试离线（2 小时 + 断网），考完第二天才联网上传。如果 refresh 只有 7 天，会出现"答卷在本地但传不上去"的死局。
-
-若 refresh 也过期，上传接口返回 `401`，客户端提示"请重新登录以上传答卷"，登录后从 outbox 续传。
+`JWT_ACCESS_TTL_SECONDS` 默认 3600，部署环境变量需同步为 3600。
 
 ### 2.2 授权
 
@@ -97,11 +95,21 @@ apps/api/src/
 | POST | `/questions` | 老师 | 创建题目 + 版本 1 |
 | PATCH | `/questions/:id` | 老师 | 修改 = **创建新版本**（`version+1`），旧版本保留 |
 | PATCH | `/questions/:id/status` | 老师 | `ACTIVE` / `FLAGGED`（有问题，统计排除）/ `RETIRED`（下线，不可再选） |
-| GET | `/questions/:id/stat` | 老师 | 正确率、耗时、区分度、样本量 |
+| GET | `/questions/:id/stat` | 老师 | 正确率、中位用时、样本量 |
 
 **规则**：`RETIRED` 的题不可被新套题选中，但历史答卷引用它不受影响（答卷读的是快照）。
 
-### 3.4 媒体 `/media`
+### 3.4 学生错题本 `/wrong-questions`
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/wrong-questions` | 学生 | 已交卷且报告可查看的套卷错题列表；支持关键字、状态、套卷、题型、知识点筛选与排序分页 |
+| GET | `/wrong-questions/:attemptId/:questionId/analysis` | 学生 | 读取本人错题分析 HTML |
+| PUT | `/wrong-questions/:attemptId/:questionId/analysis` | 学生 | 保存净化后的错题分析 HTML；清空内容时删除记录 |
+
+错题列表与错题分析都要求答卷属于当前学生、已交卷、报告已发布且开启展示成绩；非错题拒绝保存与分析。
+
+### 3.5 媒体 `/media`
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -139,7 +147,7 @@ apps/api/src/
 | GET | `/exams/bank/source` | 老师 | 真题卷列表：来源系列树 + 真题 module 与外部统计 |
 | GET | `/exams/bank/source/:id` | 老师 | 单份真题卷：真题 module、题目、外部统计与我们的作答统计 |
 
-`BankQuestion.refStats` 是原题库自带的逐题统计（正确率/样本量/区分度），`BankQuestion.stats` 是本系统已交卷答卷的统计。两者分开存储、分开展示，不混算；原题库统计不写入 `QuestionStat`。
+`BankQuestion.refStats` 是原题库自带的逐题统计（正确率、样本量），`BankQuestion.stats` 是本系统已交卷答卷的统计（题目正确率与中位用时来自 `QuestionStat`）。两者分开存储、分开展示，不混算；原题库统计不写入 `QuestionStat`。原题库的区分度与难度等级仍保存在数据库字段中，界面不再展示。
 
 ### 3.6 套题考试入口 `/exams`
 

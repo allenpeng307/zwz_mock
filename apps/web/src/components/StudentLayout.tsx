@@ -1,10 +1,15 @@
 import { BgColorsOutlined, LogoutOutlined } from '@ant-design/icons';
 import { Button, Layout, Space, Tooltip, Typography } from 'antd';
 import { useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../lib/auth-store';
 import { LoginDunesWallpaper } from './LoginDunesWallpaper';
 import './student-home.css';
+
+const STUDENT_NAV_ITEMS = [
+  { to: '/student', label: '做题首页', exact: true },
+  { to: '/student/wrong-questions', label: '错题本', exact: false },
+] as const;
 
 export function StudentLayout() {
   const navigate = useNavigate();
@@ -12,8 +17,11 @@ export function StudentLayout() {
   const user = useAuthStore((state) => state.user);
   const clear = useAuthStore((state) => state.clear);
   const [wallpaperEnabled, setWallpaperEnabled] = useState(true);
-  // 答题页与答卷复盘页占满整个视口，不显示系统栏，也不限制内容宽度
-  const isExamPage = /^\/student\/attempts\/[^/]+(\/report)?$/.test(location.pathname);
+  // 答题页、答卷复盘页与错题分析页占满整个视口，不显示系统栏，也不限制内容宽度
+  const isExamPage =
+    /^\/student\/attempts\/[^/]+(\/report)?$/.test(location.pathname) ||
+    /^\/student\/wrong-questions\/[^/]+\/[^/]+$/.test(location.pathname);
+  const isWidePage = location.pathname === '/student/wrong-questions';
 
   return (
     <Layout
@@ -37,6 +45,23 @@ export function StudentLayout() {
                 知悟翥 模考系统
               </Typography.Text>
             </Space>
+            <nav className="student-nav" aria-label="学生导航">
+              {STUDENT_NAV_ITEMS.map((item) => {
+                const active = item.exact
+                  ? location.pathname === item.to
+                  : location.pathname === item.to ||
+                    location.pathname.startsWith(`${item.to}/`);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`student-nav-link${active ? ' student-nav-link--active' : ''}`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
             <Space size={12}>
               <span className="student-user">{user?.displayName ?? user?.username ?? ''}</span>
               <Button
@@ -53,7 +78,11 @@ export function StudentLayout() {
           </Layout.Header>
         </>
       )}
-      <Layout.Content className={isExamPage ? 'h-full w-full' : 'student-home'}>
+      <Layout.Content
+        className={
+          isExamPage ? 'h-full w-full' : `student-home${isWidePage ? ' student-home--wide' : ''}`
+        }
+      >
         <Outlet />
       </Layout.Content>
       {isExamPage ? null : (

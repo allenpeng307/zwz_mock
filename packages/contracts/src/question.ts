@@ -63,7 +63,8 @@ export const QuestionStatSchema = z.strictObject({
   questionId: z.string(),
   exposureCount: z.number().int(),
   correctCount: z.number().int(),
-  avgTimeMs: z.number().int().nullable(),
+  accuracy: z.number().nullable(),
+  medianTimeMs: z.number().int().nullable(),
   computedAt: z.string(),
 });
 export type QuestionStat = z.infer<typeof QuestionStatSchema>;
@@ -79,7 +80,7 @@ export const QuestionListItemSchema = z.strictObject({
   sourceNote: z.string().nullable(),
   stemPreview: z.string(),
   hasPassage: z.boolean(),
-  // 组卷题池展示的正确率与平均用时，从未被作答的题目没有该记录
+  // 题池展示的正确率与中位用时，从未被作答的题目没有该记录
   stat: QuestionStatSchema.nullable(),
   createdAt: z.string(),
 });

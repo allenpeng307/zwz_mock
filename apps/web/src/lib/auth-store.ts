@@ -6,6 +6,7 @@ type AuthState = {
   token: string | null;
   user: PublicUser | null;
   setSession: (token: string, user: PublicUser) => void;
+  setToken: (token: string) => void;
   clear: () => void;
 };
 
@@ -15,6 +16,7 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       user: null,
       setSession: (token, user) => set({ token, user }),
+      setToken: (token) => set({ token }),
       clear: () => set({ token: null, user: null }),
     }),
     { name: 'satmock.auth' }

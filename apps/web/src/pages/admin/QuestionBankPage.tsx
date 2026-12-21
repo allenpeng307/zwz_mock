@@ -18,7 +18,6 @@ import { api } from '../../lib/apiClient';
 import {
   EXAM_STATUS_LABELS,
   QUESTION_STATUS_LABELS,
-  difficultyLabel,
   formatDateTime,
   formatDurationMs,
   formatPercent,
@@ -28,12 +27,8 @@ import { useTaxonomy } from '../../lib/use-taxonomy';
 import { QuestionFlatList } from './QuestionFlatList';
 import { SourceBankView } from './SourceBankView';
 
-// 难度档位，与服务端 questionLevel 归并结果一致
-const DIFFICULTY_OPTIONS = [1, 2, 3, 4, 5];
-
 const SORT_OPTIONS: { value: NonNullable<BankQuery['sortBy']>; label: string }[] = [
   { value: 'accuracy', label: '正确率' },
-  { value: 'discrimination', label: '区分量' },
   { value: 'medianScore', label: '中位分' },
   { value: 'medianTime', label: '中位用时' },
   { value: 'updatedAt', label: '更新时间' },
@@ -180,7 +175,6 @@ function QuestionNode({
           </Tag>
         )}
         {question.knowledgePoint && <Tag className="m-0">{question.knowledgePoint}</Tag>}
-        <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
         {question.sourceOrder !== null && (
           <Tag className="m-0">原题号 {question.sourceOrder}</Tag>
         )}
@@ -191,12 +185,6 @@ function QuestionNode({
         <span className="inline-flex items-center gap-1 text-xs text-slate-500">
           中位用时
           <span className="font-medium text-slate-800">{formatDurationMs(stats.medianTimeMs)}</span>
-        </span>
-        <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-          区分量
-          <span className="font-medium text-slate-800">
-            {stats.discrimination === null ? '—' : String(stats.discrimination)}
-          </span>
         </span>
         <Button
           size="small"
@@ -221,10 +209,6 @@ function QuestionNode({
             <span>
               样本
               <span className="ml-1 font-medium">{question.refStats.sampleSize ?? '—'}</span>
-            </span>
-            <span>
-              区分度
-              <span className="ml-1 font-medium">{question.refStats.discrimination ?? '—'}</span>
             </span>
           </span>
         </div>
@@ -330,7 +314,6 @@ function ModuleCard({
       >
         <span className="text-sm font-semibold text-slate-800">{module.title}</span>
         {typeLabel && <Tag className="m-0">{typeLabel}</Tag>}
-        {module.difficultyLabel && <Tag className="m-0">{module.difficultyLabel}</Tag>}
         <ExpandArrow expanded={expanded} />
       </button>
       <div className="px-4 pb-1 text-xs text-slate-500">
@@ -588,18 +571,6 @@ function BankPaperView() {
       })),
   };
 
-  const difficultyMenu = {
-    items: [
-      { key: 'all', label: '不限' },
-      ...DIFFICULTY_OPTIONS.map((level) => ({ key: String(level), label: difficultyLabel(level) })),
-    ],
-    onClick: ({ key }: { key: string }) =>
-      setQuery((current) => ({
-        ...current,
-        difficulty: key === 'all' ? undefined : Number(key),
-      })),
-  };
-
   const triggerClass =
     'inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600 hover:border-slate-300';
 
@@ -632,11 +603,6 @@ function BankPaperView() {
                 知识点{query.knowledgePoint ? `：${query.knowledgePoint}` : ''}
               </span>
               <DownOutlined className="text-xs text-slate-400" />
-            </span>
-          </Dropdown>
-          <Dropdown menu={difficultyMenu} trigger={['click']}>
-            <span className={triggerClass}>
-              难度 <DownOutlined className="text-xs text-slate-400" />
             </span>
           </Dropdown>
           <Popover content={filterPopover} trigger="click" placement="bottomLeft">

@@ -30,13 +30,12 @@ import { z } from 'zod';
 import { ApiException } from '../../common/api-error';
 import { PrismaService } from '../../common/prisma.service';
 import { REPORT_FOOTER_TEXT } from '../../common/report-footer';
+import { toPlainText } from '../../common/rich-text';
 import {
-  accuracyOf,
-  discriminationOf,
-  loadSubmittedAttemptTimings,
-  medianTimeMsOf,
-  questionOutcome,
-  toChoiceStats,
+  medianFromBucketCounts,
+  questionStatAccuracy,
+  toQuestionStatChoiceStats,
+  toTimeBucketMs,
 } from './attempt-aggregate';
 import {
   buildQuestionChanges,
@@ -357,7 +356,7 @@ export class AttemptService {
       select: { seq: true, type: true, questionId: true, moduleId: true, clientElapsedMs: true },
     });
     const times = computeQuestionTimes(flatQuestions, timingEvents);
-    const statWrites = await this.buildQuestionStatWrites(
+    const { statWrites, bucketWrites } = await this.buildQuestionStatWrites(
       snapshot,
       flatQuestions,
       times,
@@ -405,6 +404,7 @@ export class AttemptService {
         },
       }),
       ...statWrites,
+      ...bucketWrites,
     ]);
 
     return {
@@ -448,16 +448,28 @@ export class AttemptService {
   ): Promise<AttemptReview> {
     const views = computeQuestionViewSegments(view.flat, view.timingEvents);
     const changes = buildQuestionChanges(view.timingEvents);
-    const examAttempts =
-      (await loadSubmittedAttemptTimings(this.prisma, [view.attempt.examId])).get(
-        view.attempt.examId
-      ) ?? [];
     const questionIds = [...new Set(view.flat.map((item) => item.questionId))];
-    const metaRows = await this.prisma.client.question.findMany({
-      where: { id: { in: questionIds } },
-      select: { id: true, difficulty: true, sourceNote: true },
-    });
+    const [metaRows, statRows, noteRows] = await Promise.all([
+      this.prisma.client.question.findMany({
+        where: { id: { in: questionIds } },
+        select: { id: true, difficulty: true, sourceNote: true },
+      }),
+      this.prisma.client.questionStat.findMany({
+        where: { questionId: { in: questionIds } },
+      }),
+      this.prisma.client.wrongQuestionNote.findMany({
+        where: { attemptId: view.attempt.id, questionId: { in: questionIds } },
+        select: { questionId: true, contentHtml: true },
+      }),
+    ]);
     const metaById = new Map(metaRows.map((row) => [row.id, row]));
+    const statById = new Map(statRows.map((row) => [row.questionId, row]));
+    const analysisById = new Map(
+      noteRows.map((row) => [
+        row.questionId,
+        toPlainText(row.contentHtml).length > 0 ? row.contentHtml : null,
+      ])
+    );
 
     return AttemptReviewSchema.parse({
       attemptId: view.attempt.id,
@@ -501,7 +513,7 @@ export class AttemptService {
               throw new Error(`答卷快照缺少题目 ${item.questionId}`);
             }
             const meta = metaById.get(item.questionId);
-            const outcome = questionOutcome(examAttempts, item.questionId, question.correct);
+            const stat = statById.get(item.questionId);
             return {
               ...toReportQuestion(item, view.snapshot, view.stored, view.times, {
                 includeCorrect: options.includeCorrect,
@@ -520,15 +532,15 @@ export class AttemptService {
               sourceNote: meta?.sourceNote ?? null,
               difficulty: meta?.difficulty ?? null,
               stats: {
-                accuracy: accuracyOf(outcome),
-                medianTimeMs: medianTimeMsOf(outcome),
-                discrimination: discriminationOf(examAttempts, item.questionId, question.correct),
+                accuracy: questionStatAccuracy(stat),
+                medianTimeMs: stat?.medianTimeMs ?? null,
               },
-              choiceStats: toChoiceStats(
+              choiceStats: toQuestionStatChoiceStats(
                 question.choices.map((choice) => choice.key),
-                outcome,
+                stat,
                 options.includeCorrect ? question.correct : null
               ),
+              analysisHtml: analysisById.get(item.questionId) ?? null,
             };
           }),
     });
@@ -604,35 +616,72 @@ export class AttemptService {
     answerByQuestion: Map<string, string | null>
   ) {
     const questionIds = [...new Set(flat.map((item) => item.questionId))];
-    const existing = await this.prisma.client.questionStat.findMany({
-      where: { questionId: { in: questionIds } },
-    });
+    const timedQuestionIds = questionIds.filter((questionId) => times.has(questionId));
+    const [existing, existingBuckets] = await Promise.all([
+      this.prisma.client.questionStat.findMany({
+        where: { questionId: { in: questionIds } },
+      }),
+      this.prisma.client.questionTimeBucket.findMany({
+        where: { questionId: { in: timedQuestionIds } },
+        select: { questionId: true, bucketMs: true, count: true },
+      }),
+    ]);
     const existingById = new Map(existing.map((row) => [row.questionId, row]));
-    const computedAt = new Date();
+    const bucketsByQuestion = new Map<string, Map<number, number>>();
+    for (const row of existingBuckets) {
+      const buckets = bucketsByQuestion.get(row.questionId) ?? new Map<number, number>();
+      buckets.set(row.bucketMs, row.count);
+      bucketsByQuestion.set(row.questionId, buckets);
+    }
 
-    return questionIds.map((questionId) => {
+    const computedAt = new Date();
+    const statWrites: Prisma.PrismaPromise<unknown>[] = [];
+    const bucketWrites: Prisma.PrismaPromise<unknown>[] = [];
+
+    for (const questionId of questionIds) {
       const previous = existingById.get(questionId);
-      const previousExposure = previous?.exposureCount ?? 0;
-      const exposureCount = previousExposure + 1;
+      const choiceKey = answerByQuestion.get(questionId) ?? null;
       const timeMs = times.get(questionId) ?? null;
-      const avgTimeMs =
-        timeMs === null
-          ? previous?.avgTimeMs ?? null
-          : Math.round((((previous?.avgTimeMs ?? 0) * previousExposure) + timeMs) / exposureCount);
+      let medianTimeMs = previous?.medianTimeMs ?? null;
+      let timeSampleCount = previous?.timeSampleCount ?? 0;
+      if (timeMs !== null) {
+        const bucketMs = toTimeBucketMs(timeMs);
+        const buckets = bucketsByQuestion.get(questionId) ?? new Map<number, number>();
+        buckets.set(bucketMs, (buckets.get(bucketMs) ?? 0) + 1);
+        medianTimeMs = medianFromBucketCounts(buckets);
+        timeSampleCount += 1;
+        bucketWrites.push(
+          this.prisma.client.questionTimeBucket.upsert({
+            where: { questionId_bucketMs: { questionId, bucketMs } },
+            create: { questionId, bucketMs, count: 1 },
+            update: { count: { increment: 1 } },
+          })
+        );
+      }
+
       const values = {
-        exposureCount,
+        exposureCount: (previous?.exposureCount ?? 0) + 1,
         correctCount:
           (previous?.correctCount ?? 0) +
-          (answerByQuestion.get(questionId) === snapshot.questions[questionId]?.correct ? 1 : 0),
-        avgTimeMs,
+          (choiceKey === snapshot.questions[questionId]?.correct ? 1 : 0),
+        choiceACount: (previous?.choiceACount ?? 0) + (choiceKey === 'A' ? 1 : 0),
+        choiceBCount: (previous?.choiceBCount ?? 0) + (choiceKey === 'B' ? 1 : 0),
+        choiceCCount: (previous?.choiceCCount ?? 0) + (choiceKey === 'C' ? 1 : 0),
+        choiceDCount: (previous?.choiceDCount ?? 0) + (choiceKey === 'D' ? 1 : 0),
+        timeSampleCount,
+        medianTimeMs,
         computedAt,
       };
-      return this.prisma.client.questionStat.upsert({
-        where: { questionId },
-        create: { questionId, ...values },
-        update: values,
-      });
-    });
+      statWrites.push(
+        this.prisma.client.questionStat.upsert({
+          where: { questionId },
+          create: { questionId, ...values },
+          update: values,
+        })
+      );
+    }
+
+    return { statWrites, bucketWrites };
   }
 
   private async loadAttempt(attemptId: string, studentId: string) {

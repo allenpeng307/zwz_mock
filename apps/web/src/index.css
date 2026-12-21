@@ -95,6 +95,95 @@ body {
   max-width: 100%;
 }
 
+.rich-content mark {
+  border-radius: 0.25em;
+  background-color: #fde68a;
+  color: inherit;
+  padding: 0 0.1em;
+}
+
+/* 学生错题分析编辑器 */
+.wrong-analysis-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.wrong-analysis-tool.ant-btn {
+  min-width: 48px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.wrong-analysis-tool.ant-btn.wrong-analysis-tool--active,
+.wrong-analysis-tool.ant-btn.wrong-analysis-tool--active:hover {
+  border-color: #1f4ed8;
+  background: linear-gradient(135deg, #1f4ed8 0%, #3f73f7 100%);
+  box-shadow: 0 6px 14px rgb(37 80 200 / 0.28);
+  color: #ffffff;
+}
+
+.wrong-analysis-save-btn.ant-btn {
+  min-width: 112px;
+  height: 46px;
+  padding: 0 26px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 老师复盘页：错题分析未完成时的红色闪烁 */
+@keyframes review-analysis-flash {
+  0% {
+    border-color: #fca5a5;
+    background: #ef4444;
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 0.45);
+  }
+  50% {
+    border-color: #fecaca;
+    background: #ef4444;
+    box-shadow: 0 0 0 8px rgb(239 68 68 / 0.18);
+  }
+  100% {
+    border-color: #fca5a5;
+    background: #ef4444;
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 0);
+  }
+}
+
+.review-analysis-btn--flash {
+  border-color: #fca5a5;
+  background: #ef4444;
+  color: #ffffff;
+  animation: review-analysis-flash 0.6s ease;
+}
+
+.review-analysis-panel-header {
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 0.28) 0%, rgb(255 255 255 / 0.04) 42%, rgb(255 255 255 / 0) 100%),
+    linear-gradient(145deg, rgb(31 78 216 / 0.94) 0%, rgb(63 115 247 / 0.9) 55%, rgb(109 154 255 / 0.84) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
+  color: #ffffff;
+}
+
+.wrong-analysis-editor p {
+  margin: 0 0 0.6em;
+}
+
+.wrong-analysis-editor p:last-child {
+  margin-bottom: 0;
+}
+
+.wrong-analysis-editor mark {
+  border-radius: 0.25em;
+  background-color: #fde68a;
+  color: inherit;
+  padding: 0 0.1em;
+}
+
 .rich-content.eliminated,
 .rich-content.eliminated p,
 .rich-content.eliminated li,

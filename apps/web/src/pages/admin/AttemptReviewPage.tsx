@@ -60,6 +60,7 @@ export function AttemptReviewPage() {
           {review.displayName}（{review.username}）
         </span>
       }
+      showQuestionAnalysis
       leading={
         <aside className="w-40 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-2.5">
           <div className="px-2 py-1 text-sm font-semibold text-slate-400">

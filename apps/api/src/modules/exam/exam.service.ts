@@ -1,19 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { AttemptSnapshotSchema, type AttemptListResponse, type AttemptListItem, type ExamDetail, type ExamDraft, type ExamIssue, type ExamListResponse, type ExamSummary, type RosterImportResult, type SetExamClassesRequest, type UpdateExamReportSettingsRequest } from '@satmock/contracts';
 import { Prisma } from '@satmock/db';
-import type {
-  AttemptListResponse,
-  AttemptListItem,
-  ExamDetail,
-  ExamDraft,
-  ExamIssue,
-  ExamListResponse,
-  ExamSummary,
-  RosterImportResult,
-  SetExamClassesRequest,
-  UpdateExamReportSettingsRequest,
-} from '@satmock/contracts';
 import { ApiException } from '../../common/api-error';
 import { PrismaService } from '../../common/prisma.service';
+import { toPlainText } from '../../common/rich-text';
+import { flattenSnapshotQuestions } from '../attempt/attempt-report';
 import { allocateExamCode } from './exam-code';
 
 const EXAM_TREE_INCLUDE = {
@@ -423,7 +414,11 @@ export class ExamService {
           }),
       this.prisma.client.attempt.findMany({
         where: { examId: id },
-        include: { student: { select: { username: true, displayName: true } } },
+        include: {
+          student: { select: { username: true, displayName: true } },
+          answers: { select: { questionId: true, choiceKey: true } },
+          wrongQuestionNotes: { select: { questionId: true, contentHtml: true } },
+        },
         orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
       }),
     ]);
@@ -462,6 +457,9 @@ export class ExamService {
       maxScore: number | null;
       startedAt: Date;
       submittedAt: Date | null;
+      snapshot: Prisma.JsonValue;
+      answers: { questionId: string; choiceKey: string | null }[];
+      wrongQuestionNotes: { questionId: string; contentHtml: string }[];
     } | null
   ): AttemptListItem {
     if (!attempt) {
@@ -473,21 +471,77 @@ export class ExamService {
         status: 'NOT_STARTED',
         rawScore: null,
         maxScore: null,
+        wrongQuestionCount: 0,
+        analyzedWrongQuestionCount: 0,
         startedAt: null,
         submittedAt: null,
       };
     }
 
+    if (attempt.status !== 'SUBMITTED') {
+      return {
+        attemptId: attempt.id,
+        studentId,
+        username: student.username,
+        displayName: student.displayName,
+        status: attempt.status,
+        rawScore: attempt.rawScore,
+        maxScore: attempt.maxScore,
+        wrongQuestionCount: 0,
+        analyzedWrongQuestionCount: 0,
+        startedAt: attempt.startedAt.toISOString(),
+        submittedAt: attempt.submittedAt?.toISOString() ?? null,
+      };
+    }
+
+    const { wrongQuestionCount, analyzedWrongQuestionCount } = this.wrongAnalysisProgress(attempt);
+    const reviewed = analyzedWrongQuestionCount === wrongQuestionCount;
     return {
       attemptId: attempt.id,
       studentId,
       username: student.username,
       displayName: student.displayName,
-      status: attempt.status,
+      status: reviewed ? 'REVIEWED' : 'SUBMITTED',
       rawScore: attempt.rawScore,
       maxScore: attempt.maxScore,
+      wrongQuestionCount,
+      analyzedWrongQuestionCount,
       startedAt: attempt.startedAt.toISOString(),
       submittedAt: attempt.submittedAt?.toISOString() ?? null,
+    };
+  }
+
+  private wrongAnalysisProgress(attempt: {
+    snapshot: Prisma.JsonValue;
+    answers: { questionId: string; choiceKey: string | null }[];
+    wrongQuestionNotes: { questionId: string; contentHtml: string }[];
+  }): { wrongQuestionCount: number; analyzedWrongQuestionCount: number } {
+    const snapshot = AttemptSnapshotSchema.parse(attempt.snapshot);
+    const flat = flattenSnapshotQuestions(snapshot);
+    const answerByQuestion = new Map(
+      attempt.answers.map((answer) => [answer.questionId, answer.choiceKey])
+    );
+    const wrongQuestionIds = new Set<string>();
+    const seen = new Set<string>();
+    for (const item of flat) {
+      if (seen.has(item.questionId)) continue;
+      seen.add(item.questionId);
+      const question = snapshot.questions[item.questionId];
+      if (!question) {
+        throw new Error(`答卷快照缺少题目 ${item.questionId}`);
+      }
+      const choice = answerByQuestion.get(item.questionId) ?? null;
+      if (choice !== question.correct) wrongQuestionIds.add(item.questionId);
+    }
+    const analyzedIds = new Set<string>();
+    for (const note of attempt.wrongQuestionNotes) {
+      if (wrongQuestionIds.has(note.questionId) && toPlainText(note.contentHtml).length > 0) {
+        analyzedIds.add(note.questionId);
+      }
+    }
+    return {
+      wrongQuestionCount: wrongQuestionIds.size,
+      analyzedWrongQuestionCount: analyzedIds.size,
     };
   }
 

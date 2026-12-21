@@ -16,7 +16,7 @@ import { HtmlPreview } from '../../components/HtmlPreview';
 import { api } from '../../lib/apiClient';
 import {
   QUESTION_STATUS_LABELS,
-  difficultyLabel,
+  formatDurationMs,
   formatPercent,
 } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
@@ -67,10 +67,6 @@ function QuestionRefRow({ refStats }: { refStats: BankQuestionRefStats | null })
         label="样本"
         value={refStats.sampleSize === null ? '—' : String(refStats.sampleSize)}
       />
-      <RefChip
-        label="区分度"
-        value={refStats.discrimination === null ? '—' : String(refStats.discrimination)}
-      />
     </span>
   );
 }
@@ -85,11 +81,6 @@ function ModuleRefRow({ refStats }: { refStats: BankModuleRefStats | null }) {
         label="中位分"
         value={refStats.medianScore === null ? '—' : String(refStats.medianScore)}
       />
-      <RefChip
-        label="区分度"
-        value={refStats.discrimination === null ? '—' : String(refStats.discrimination)}
-      />
-      <RefChip label="难度等级" value={refStats.level === null ? '—' : difficultyLabel(refStats.level)} />
     </span>
   );
 }
@@ -115,11 +106,14 @@ function SourceQuestionNode({
           </Tag>
         )}
         {question.knowledgePoint && <Tag className="m-0">{question.knowledgePoint}</Tag>}
-        <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
         <span className="inline-flex items-center gap-1 text-xs text-slate-500">
           我们的正确率
           <span className="font-medium text-slate-800">{formatPercent(stats.accuracy)}</span>
           <span className="text-slate-400">（{stats.participants} 份答卷）</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+          中位用时
+          <span className="font-medium text-slate-800">{formatDurationMs(stats.medianTimeMs)}</span>
         </span>
         <Button size="small" className="ml-auto" onClick={() => onNavigate(question.questionId)}>
           编辑

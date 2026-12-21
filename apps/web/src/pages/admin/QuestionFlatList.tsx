@@ -14,7 +14,6 @@ import { api } from '../../lib/apiClient';
 import {
   QUESTION_STATUS_COLORS,
   QUESTION_STATUS_LABELS,
-  difficultyLabel,
   formatDurationMs,
   formatPercent,
 } from '../../lib/labels';
@@ -116,10 +115,6 @@ export function QuestionFlatList() {
           <div className="space-y-2">
             {items.map((item: QuestionListItem) => {
               const isExpanded = expanded.has(item.id);
-              const accuracy =
-                item.stat && item.stat.exposureCount > 0
-                  ? item.stat.correctCount / item.stat.exposureCount
-                  : null;
               return (
                 <div
                   key={item.id}
@@ -140,7 +135,6 @@ export function QuestionFlatList() {
                         {item.knowledgePoint && (
                           <Tag className="m-0">{item.knowledgePoint}</Tag>
                         )}
-                        <Tag className="m-0">{difficultyLabel(item.difficulty)}</Tag>
                         <Tag
                           color={QUESTION_STATUS_COLORS[item.status as QuestionStatus]}
                           className="m-0"
@@ -151,13 +145,13 @@ export function QuestionFlatList() {
                         <span className="text-xs text-slate-500">
                           正确率
                           <span className="ml-1 font-medium text-slate-800">
-                            {formatPercent(accuracy)}
+                            {formatPercent(item.stat?.accuracy ?? null)}
                           </span>
                         </span>
                         <span className="text-xs text-slate-500">
-                          平均用时
+                          中位用时
                           <span className="ml-1 font-medium text-slate-800">
-                            {formatDurationMs(item.stat?.avgTimeMs ?? null)}
+                            {formatDurationMs(item.stat?.medianTimeMs ?? null)}
                           </span>
                         </span>
                       </div>

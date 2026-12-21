@@ -12,6 +12,10 @@ type GuardRequest = {
   user?: AuthUser;
 };
 
+type GuardResponse = {
+  setHeader: (name: string, value: string) => void;
+};
+
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -48,6 +52,14 @@ export class JwtAuthGuard implements CanActivate {
       displayName: user.displayName,
       role: user.role,
     };
+
+    // 滑动续期：每次已认证操作重新签发 1 小时有效的令牌，由响应头回传给客户端
+    const response = context.switchToHttp().getResponse<GuardResponse>();
+    const accessToken = await this.jwtService.signAsync({
+      sub: user.id,
+      role: user.role,
+    });
+    response.setHeader('x-access-token', accessToken);
     return true;
   }
 

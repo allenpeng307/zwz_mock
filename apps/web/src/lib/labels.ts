@@ -34,6 +34,7 @@ export const ATTEMPT_STATUS_LABELS: Record<string, string> = {
   NOT_STARTED: '未开始',
   IN_PROGRESS: '答题中',
   SUBMITTED: '已交卷',
+  REVIEWED: '已复盘',
   VOID: '已作废',
 };
 
@@ -41,6 +42,7 @@ export const ATTEMPT_STATUS_COLORS: Record<string, string> = {
   NOT_STARTED: 'default',
   IN_PROGRESS: 'blue',
   SUBMITTED: 'green',
+  REVIEWED: 'cyan',
   VOID: 'red',
 };
 
