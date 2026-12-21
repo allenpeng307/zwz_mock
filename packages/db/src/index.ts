@@ -12,6 +12,8 @@ export type {
   AttemptAnswer,
   ResponseEvent,
   QuestionStat,
+  QuestionTimeBucket,
+  WrongQuestionNote,
   SystemSetting,
   ImportBatch,
   SourceExam,

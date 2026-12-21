@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { ApiException } from '../../common/api-error';
 import { PrismaService } from '../../common/prisma.service';
 import { sanitizeRichHtml, toPlainText } from '../../common/rich-text';
+import { questionStatAccuracy } from '../attempt/attempt-aggregate';
 
 const ChoicesSchema = z.array(ChoiceSchema).length(4);
 
@@ -41,7 +42,18 @@ function toRecord(row: Question): QuestionRecord {
 }
 
 function toListItem(
-  row: Question & { stat?: { exposureCount: number; correctCount: number; avgTimeMs: number | null; computedAt: Date } | null }
+  row: Question & {
+    stat?: {
+      exposureCount: number;
+      correctCount: number;
+      choiceACount: number;
+      choiceBCount: number;
+      choiceCCount: number;
+      choiceDCount: number;
+      medianTimeMs: number | null;
+      computedAt: Date;
+    } | null;
+  }
 ): QuestionListItem {
   return {
     id: row.id,
@@ -59,7 +71,8 @@ function toListItem(
           questionId: row.id,
           exposureCount: row.stat.exposureCount,
           correctCount: row.stat.correctCount,
-          avgTimeMs: row.stat.avgTimeMs,
+          accuracy: questionStatAccuracy(row.stat),
+          medianTimeMs: row.stat.medianTimeMs,
           computedAt: row.stat.computedAt.toISOString(),
         }
       : null,

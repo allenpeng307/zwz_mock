@@ -4,7 +4,6 @@ import {
   DashboardOutlined,
   DotChartOutlined,
   OrderedListOutlined,
-  RiseOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
@@ -70,12 +69,6 @@ export function BankStatsRow({
       icon={<ClockCircleOutlined />}
       label="中位用时"
       value={formatMinutes(stats.medianTimeMs)}
-    />,
-    <Chip
-      key="discrimination"
-      icon={<RiseOutlined />}
-      label="区分量"
-      value={stats.discrimination === null ? '—' : String(stats.discrimination)}
     />,
   ].filter(Boolean);
 

@@ -1,8 +1,15 @@
-import { CheckCircleFilled, CloseCircleFilled, DownOutlined } from '@ant-design/icons';
+import {
+  CheckCircleFilled,
+  CheckOutlined,
+  CloseCircleFilled,
+  CloseOutlined,
+  DownOutlined,
+  FileTextOutlined,
+} from '@ant-design/icons';
 import type { AttemptReview, AttemptReviewModule, AttemptReviewQuestion } from '@satmock/contracts';
-import { Switch, Tag } from 'antd';
-import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { Switch, Tag, message } from 'antd';
+import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExamCodeTag } from './ExamCodeTag';
 import {
   HighlightPaletteOverlay,
@@ -215,6 +222,7 @@ export type AttemptReviewViewProps = {
   identity: ReactNode;
   leading?: ReactNode;
   footerText?: string;
+  showQuestionAnalysis?: boolean;
 };
 
 export function AttemptReviewView({
@@ -227,6 +235,7 @@ export function AttemptReviewView({
   identity,
   leading,
   footerText,
+  showQuestionAnalysis = false,
 }: AttemptReviewViewProps) {
   const questionById = new Map(review.questions.map((question) => [question.questionId, question]));
   const question =
@@ -237,6 +246,80 @@ export function AttemptReviewView({
     attemptId: review.attemptId,
     questionKey: question?.questionId ?? null,
   });
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [flashRed, setFlashRed] = useState(false);
+  const [panelPosition, setPanelPosition] = useState<{ left: number; top: number } | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const analysisPanelRef = useRef<HTMLDivElement | null>(null);
+  const panelDragRef = useRef<{ offsetX: number; offsetY: number } | null>(null);
+
+  useEffect(() => {
+    setAnalysisOpen(false);
+    setFlashRed(false);
+    setPanelPosition(null);
+    panelDragRef.current = null;
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+  }, [question?.questionId]);
+
+  useEffect(
+    () => () => {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    },
+    []
+  );
+
+  const handleAnalysisClick = () => {
+    if (!question || question.isCorrect) return;
+    if (!question.analysisHtml) {
+      setFlashRed(false);
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      window.requestAnimationFrame(() => setFlashRed(true));
+      flashTimerRef.current = window.setTimeout(() => {
+        setFlashRed(false);
+        flashTimerRef.current = null;
+      }, 650);
+      message.warning('尚未完成错题分析');
+      return;
+    }
+    setAnalysisOpen((open) => !open);
+  };
+
+  const handlePanelDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return;
+    const panel = analysisPanelRef.current;
+    if (!panel) return;
+    const rect = panel.getBoundingClientRect();
+    panelDragRef.current = {
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+    };
+    setPanelPosition({ left: rect.left, top: rect.top });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  const handlePanelDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = panelDragRef.current;
+    const panel = analysisPanelRef.current;
+    if (!drag || !panel) return;
+    const rect = panel.getBoundingClientRect();
+    const maxLeft = Math.max(0, window.innerWidth - rect.width);
+    const maxTop = Math.max(0, window.innerHeight - rect.height);
+    const left = Math.min(Math.max(0, event.clientX - drag.offsetX), maxLeft);
+    const top = Math.min(Math.max(0, event.clientY - drag.offsetY), maxTop);
+    setPanelPosition({ left, top });
+  };
+
+  const handlePanelDragEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!panelDragRef.current) return;
+    panelDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
 
   return (
     <div className="flex h-screen flex-col bg-slate-50 [&_.ant-tag]:text-[13px] [&_.ant-tag]:leading-6">
@@ -435,19 +518,11 @@ export function AttemptReviewView({
                         {question.sourceNote ?? '—'}
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 gap-3">
                       <Metric label="正确率" value={formatPercent(question.stats.accuracy)} />
                       <Metric
                         label="中位用时"
                         value={formatDurationMs(question.stats.medianTimeMs)}
-                      />
-                      <Metric
-                        label="区分度"
-                        value={
-                          question.stats.discrimination === null
-                            ? '—'
-                            : String(question.stats.discrimination)
-                        }
                       />
                     </div>
                   </div>
@@ -462,6 +537,69 @@ export function AttemptReviewView({
         <div className="border-t border-slate-200 bg-white px-6 py-2.5 text-sm text-amber-700">
           {footerText}
         </div>
+      ) : null}
+
+      {showQuestionAnalysis && question ? (
+        <>
+          {question.isCorrect ? (
+            <button
+              type="button"
+              disabled
+              aria-label="本题回答正确"
+              className="fixed right-6 bottom-6 z-40 flex h-14 w-14 cursor-default items-center justify-center rounded-2xl border border-emerald-300 bg-emerald-500 text-white shadow-[0_12px_28px_rgb(16_185_129/0.32)]"
+            >
+              <CheckOutlined className="text-xl" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-expanded={analysisOpen}
+              onClick={handleAnalysisClick}
+              className={`fixed right-6 bottom-6 z-40 flex h-14 items-center gap-2 rounded-2xl border px-5 text-base font-semibold shadow-xl transition ${
+                flashRed
+                  ? 'review-analysis-btn--flash'
+                  : 'border-blue-200 bg-gradient-to-br from-blue-600 to-blue-400 text-white hover:brightness-105'
+              } ${analysisOpen ? 'ring-4 ring-blue-200' : ''}`}
+            >
+              <FileTextOutlined />
+              错题分析
+            </button>
+          )}
+
+          {analysisOpen && question.analysisHtml ? (
+            <div
+              ref={analysisPanelRef}
+              style={panelPosition ? { left: panelPosition.left, top: panelPosition.top } : undefined}
+              className={`fixed z-50 flex max-h-[60vh] w-[630px] max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ${
+                panelPosition ? '' : 'right-6 bottom-24'
+              }`}
+            >
+              <div
+                onPointerDown={handlePanelDragStart}
+                onPointerMove={handlePanelDragMove}
+                onPointerUp={handlePanelDragEnd}
+                onPointerCancel={handlePanelDragEnd}
+                className="review-analysis-panel-header flex shrink-0 cursor-move touch-none select-none items-center justify-between border-b border-white/20 px-5 py-3.5"
+              >
+                <span className="text-base font-semibold">错题分析</span>
+                <button
+                  type="button"
+                  onClick={() => setAnalysisOpen(false)}
+                  aria-label="关闭错题分析"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/20 hover:text-white"
+                >
+                  <CloseOutlined />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                <HtmlPreview
+                  html={question.analysisHtml}
+                  className="text-[18px] leading-8 [&_.rich-content]:text-[18px] [&_.rich-content]:leading-8"
+                />
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
 
       <HighlightPaletteOverlay

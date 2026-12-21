@@ -108,6 +108,8 @@ model Question {
   answers         AttemptAnswer[]
   events          ResponseEvent[]
   stat            QuestionStat?
+  timeBuckets     QuestionTimeBucket[]
+  wrongQuestionNotes WrongQuestionNote[]
 
   @@index([type, status])
   @@index([skillDomain])
@@ -322,6 +324,7 @@ model Attempt {
   moduleStates  AttemptModuleState[]
   answers       AttemptAnswer[]
   events        ResponseEvent[]
+  wrongQuestionNotes WrongQuestionNote[]
 
   @@unique([examId, studentId])
   @@index([examId, status])
@@ -378,14 +381,48 @@ model ResponseEvent {
   @@index([questionId, type])
 }
 
+// 题目整体作答统计：每次交卷增量更新；accuracy = correctCount / exposureCount
 model QuestionStat {
-  questionId    String   @id
-  exposureCount Int      @default(0)
-  correctCount  Int      @default(0)
-  avgTimeMs     Int?
-  computedAt    DateTime @default(now())
+  questionId      String   @id
+  exposureCount   Int      @default(0)
+  correctCount    Int      @default(0)
+  choiceACount    Int      @default(0)
+  choiceBCount    Int      @default(0)
+  choiceCCount    Int      @default(0)
+  choiceDCount    Int      @default(0)
+  // 有计时样本的答卷数
+  timeSampleCount Int      @default(0)
+  medianTimeMs    Int?
+  computedAt      DateTime @default(now())
 
   question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+// 单题用时直方图，按 1 秒四舍五入分桶，交卷时维护中位用时
+model QuestionTimeBucket {
+  questionId String
+  bucketMs   Int
+  count      Int    @default(0)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, bucketMs])
+}
+
+// 学生错题分析：每份答卷的每道错题一条，内容为净化后的 HTML
+model WrongQuestionNote {
+  id          String   @id @default(cuid())
+  attemptId   String
+  questionId  String
+  contentHtml String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
 }
 
 model SystemSetting {

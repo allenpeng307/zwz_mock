@@ -289,11 +289,23 @@ model ResponseEvent {
 
 // ---------- 派生 ----------
 model QuestionStat {
-  questionId    String   @id
-  exposureCount Int      @default(0)
-  correctCount  Int      @default(0)
-  avgTimeMs     Int?
-  computedAt    DateTime @default(now())
+  questionId      String   @id
+  exposureCount   Int      @default(0)
+  correctCount    Int      @default(0)
+  choiceACount    Int      @default(0)
+  choiceBCount    Int      @default(0)
+  choiceCCount    Int      @default(0)
+  choiceDCount    Int      @default(0)
+  timeSampleCount Int      @default(0)
+  medianTimeMs    Int?
+  computedAt      DateTime @default(now())
+}
+
+model QuestionTimeBucket {
+  questionId String
+  bucketMs   Int
+  count      Int    @default(0)
+  @@id([questionId, bucketMs])
 }
 
 model SystemSetting {
@@ -527,7 +539,7 @@ satmock/
 | 8 | 列表点「归档」 | 该套题从默认列表消失；打开「显示已归档」后带「已归档」标记出现；学生用短码无法再入场 |
 | 9 | 对没有答卷的套题点「删除」并确认 | 列表消失，`Exam` 及其分节/Module/选题/名单一并清除 |
 | 10 | 对有答卷的套题点「删除」 | 按钮禁用，提示「已有答卷的套题只能归档，不能删除」 |
-| 11 | 题库「真题卷」标签页 | 显示 `Digital SAT Prep Test 1`（考号 4075，54 题）→ `Module 1 (Routing)` 与 `Module 3 (Harder)`，题目带正确率/样本量/区分度三个外部统计 |
+| 11 | 题库「真题卷」标签页 | 显示 `Digital SAT Prep Test 1`（考号 4075，54 题）→ `Module 1 (Routing)` 与 `Module 3 (Harder)`，题目带正确率/样本量两个外部统计 |
 | 12 | 套题编辑器「添加 Module」→「套用真题 Module」 | 新 Module 含所选真题 module 的全部题目（27 道），按原始题号排序，计时为不计时 |
 | 13 | `pnpm accept:m1` | 35 项检查全部 PASS |
 
@@ -668,7 +680,7 @@ satmock/
 - 老师：答卷列表、答卷详情（逐题对错/耗时/改动次数/做题轨迹）
 - 报告发布 + 三开关生效
 - 学生报告页：总正确率、Section、技能维度、错题回顾
-- `QuestionStat` 更新（p 值 + 平均耗时）
+- `QuestionStat` 更新（曝光次数、正确次数、各选项次数、中位用时）
 
 **验收**
 
@@ -682,7 +694,7 @@ satmock/
 | 6 | 再开 `showCorrectAnswer` | 错题显示正确答案 |
 | 7 | 未发布报告时学生直接访问报告页 | 「报告尚未发布」 |
 | 8 | **手工核对**：seed 答案 + 你的作答 → 自己算正确率 | 与页面数字**完全一致** |
-| 9 | psql 查 `QuestionStat` | `exposureCount` / `correctCount` / `avgTimeMs` 与手工计算一致 |
+| 9 | psql 查 `QuestionStat` | `exposureCount` / `correctCount` / 选项次数 / `medianTimeMs` 与手工计算一致 |
 
 > 第 8 步必须你手算一遍。统计无法被人工验证 = 报告不可信。
 
@@ -748,7 +760,7 @@ satmock/
 1. **passage 与 stem 是两个字段**（`passageHtml` / `stemHtml`），源数据里分别叫 `readingMaterial` / `content`
 2. **技能标签两级**：`skillDomain`（官方 8 domain）+ `skillSub`（二级知识点），从 `qtype` / `knowledges[].knowledge` 映射
 3. **`externalId` 唯一 + `ON CONFLICT DO NOTHING`**，同一文件重复导入不产生重复题，也不覆盖手工修改
-4. **外部统计与本系统统计分开**：原题库的 `cratepercent` / `cotdone` / `discrimination` 只写入 `Question.ref*`，不写 `QuestionStat`
+4. **导入时外部统计与本系统统计分开**：原题库的 `cratepercent` / `cotdone` / `discrimination` 在导入时写入 `Question.ref*`，不写 `QuestionStat`；生产存量题目的答题统计由 `pnpm stats:backfill` 从原始 jsonl 回填到 `QuestionStat` 并与本系统已交卷答卷统计叠加
 
 > ⚠️ 目前导入的是 **2 个 module / 54 题（全 R&W）**，无 Math、无其它 module，**组不出完整 98 题模考卷**。详见 11 章第 9 节。
 

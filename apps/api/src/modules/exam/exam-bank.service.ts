@@ -21,20 +21,14 @@ import type { Prisma } from '@satmock/db';
 import { ApiException } from '../../common/api-error';
 import { PrismaService } from '../../common/prisma.service';
 import {
-  accuracyOf,
-  discriminationOf,
   loadSubmittedAttemptTimings,
-  loadSubmittedAttemptTimingsForQuestions,
   median,
-  medianTimeMsOf,
-  questionOutcome,
+  questionStatAccuracy,
   round,
-  toChoiceStats,
+  toQuestionStatChoiceStats,
   type AttemptTiming,
+  type QuestionStatCounts,
 } from '../attempt/attempt-aggregate';
-
-// 难度档位与展示文案，对应题目 difficulty 1-5
-const DIFFICULTY_LABELS = ['容易', '偏易', '中等', '偏难', '困难'] as const;
 
 // 两个题库视图共用同一份题目字段，真题题目额外带原始题号与外部统计
 const QUESTION_BANK_SELECT = {
@@ -50,11 +44,9 @@ const QUESTION_BANK_SELECT = {
   questionType: true,
   knowledgePoint: true,
   sourceNote: true,
-  difficulty: true,
   sourceOrder: true,
   refCorrectRate: true,
   refSampleSize: true,
-  refDiscrimination: true,
 } satisfies Prisma.QuestionSelect;
 
 const EXAM_BANK_INCLUDE = {
@@ -106,17 +98,10 @@ function sortedQuestions(module: ModuleEntry): QuestionEntry[] {
   return [...module.questions].sort((left, right) => left.orderIndex - right.orderIndex);
 }
 
-function questionLevel(entries: QuestionEntry[]): number | null {
-  const values = entries
-    .map((entry) => entry.question.difficulty)
-    .filter((value): value is number => value !== null);
-  if (values.length === 0) return null;
-  return Math.round(values.reduce((total, value) => total + value, 0) / values.length);
-}
-
-function difficultyLabel(entries: QuestionEntry[]): string | null {
-  const level = questionLevel(entries);
-  return level === null ? null : DIFFICULTY_LABELS[level - 1];
+function examQuestionIds(exam: ExamWithTree): string[] {
+  return sortedSections(exam)
+    .flatMap(sortedModules)
+    .flatMap((module) => sortedQuestions(module).map((entry) => entry.question.id));
 }
 
 function scoreVarianceOf(scorePercents: number[]): number | null {
@@ -127,35 +112,32 @@ function scoreVarianceOf(scorePercents: number[]): number | null {
   );
 }
 
+// module / 试卷正确率：题目正确率百分比等权平均，不按题目作答次数加权
+function averageQuestionAccuracy(questionNodes: BankQuestion[]): number | null {
+  const values = questionNodes
+    .map((node) => node.stats.accuracy)
+    .filter((value): value is number => value !== null);
+  if (values.length === 0) return null;
+  return round(values.reduce((total, value) => total + value, 0) / values.length, 4);
+}
+
 function questionRefStats(question: QuestionBankRow): BankQuestionRefStats | null {
-  if (
-    question.refCorrectRate === null &&
-    question.refSampleSize === null &&
-    question.refDiscrimination === null
-  ) {
+  if (question.refCorrectRate === null && question.refSampleSize === null) {
     return null;
   }
   return {
     correctRate: question.refCorrectRate,
     sampleSize: question.refSampleSize,
-    discrimination: question.refDiscrimination,
   };
 }
 
 function moduleRefStats(module: SourceModuleEntry): BankModuleRefStats | null {
-  if (
-    module.refCorrectRate === null &&
-    module.refMedianScore === null &&
-    module.refDiscrimination === null &&
-    module.refLevel === null
-  ) {
+  if (module.refCorrectRate === null && module.refMedianScore === null) {
     return null;
   }
   return {
     correctRate: module.refCorrectRate,
     medianScore: module.refMedianScore,
-    discrimination: module.refDiscrimination,
-    level: module.refLevel,
   };
 }
 
@@ -203,9 +185,6 @@ export class ExamBankService {
       ) {
         return false;
       }
-      if (query.difficulty && questionLevel(entries) !== query.difficulty) {
-        return false;
-      }
       if (query.status && exam.status !== query.status) {
         return false;
       }
@@ -222,12 +201,17 @@ export class ExamBankService {
       return true;
     });
 
-    const attemptsByExam = await loadSubmittedAttemptTimings(
-      this.prisma,
-      matched.map((exam) => exam.id)
-    );
+    const [attemptsByExam, statsByQuestion] = await Promise.all([
+      loadSubmittedAttemptTimings(
+        this.prisma,
+        matched.map((exam) => exam.id)
+      ),
+      this.loadQuestionStats(matched.flatMap(examQuestionIds)),
+    ]);
     const items = matched
-      .map((exam) => this.toExamSummary(exam, attemptsByExam.get(exam.id) ?? []))
+      .map((exam) =>
+        this.toExamSummary(exam, attemptsByExam.get(exam.id) ?? [], statsByQuestion)
+      )
       .sort((left, right) => this.compareNodes(left, right, query));
 
     return { sources, items };
@@ -242,8 +226,11 @@ export class ExamBankService {
     if (!exam) {
       throw new ApiException('NOT_FOUND', '套题不存在', 404);
     }
-    const attempts = await loadSubmittedAttemptTimings(this.prisma, [exam.id]);
-    return this.toExamDetail(exam, attempts.get(exam.id) ?? []);
+    const [attemptsByExam, statsByQuestion] = await Promise.all([
+      loadSubmittedAttemptTimings(this.prisma, [exam.id]),
+      this.loadQuestionStats(examQuestionIds(exam)),
+    ]);
+    return this.toExamDetail(exam, attemptsByExam.get(exam.id) ?? [], statsByQuestion);
   }
 
   /** 真题卷列表：来源系列树 + 每卷的真题 module 与外部统计。 */
@@ -283,10 +270,7 @@ export class ExamBankService {
     }
 
     const questionIds = exam.modules.flatMap((module) => module.questions.map((row) => row.id));
-    const attemptsByQuestion = await loadSubmittedAttemptTimingsForQuestions(
-      this.prisma,
-      questionIds
-    );
+    const statsByQuestion = await this.loadQuestionStats(questionIds);
 
     return {
       sourceExamId: exam.id,
@@ -295,8 +279,19 @@ export class ExamBankService {
       series: exam.series,
       category: exam.category,
       questionCount: questionIds.length,
-      modules: exam.modules.map((module) => this.toSourceModuleDetail(module, attemptsByQuestion)),
+      modules: exam.modules.map((module) => this.toSourceModuleDetail(module, statsByQuestion)),
     };
+  }
+
+  private async loadQuestionStats(
+    questionIds: string[]
+  ): Promise<Map<string, QuestionStatCounts>> {
+    const uniqueIds = [...new Set(questionIds)];
+    if (uniqueIds.length === 0) return new Map();
+    const rows = await this.prisma.client.questionStat.findMany({
+      where: { questionId: { in: uniqueIds } },
+    });
+    return new Map(rows.map((row) => [row.questionId, row]));
   }
 
   private toSourceModuleSummary(module: SourceModuleEntry): SourceModuleSummary {
@@ -313,75 +308,52 @@ export class ExamBankService {
 
   private toSourceModuleDetail(
     module: SourceModuleEntry,
-    attemptsByQuestion: Map<string, AttemptTiming[]>
+    statsByQuestion: Map<string, QuestionStatCounts>
   ): SourceModuleDetail {
     const questionNodes = module.questions.map((row, index) =>
-      this.toQuestionNode(
-        row,
-        row.sourceOrder ?? index + 1,
-        attemptsByQuestion.get(row.id) ?? []
-      )
+      this.toQuestionNode(row, row.sourceOrder ?? index + 1, statsByQuestion.get(row.id))
     );
-
-    const attemptIds = new Set<string>();
-    for (const row of module.questions) {
-      for (const attempt of attemptsByQuestion.get(row.id) ?? []) {
-        attemptIds.add(attempt.attemptId);
-      }
-    }
 
     return {
       ...this.toSourceModuleSummary(module),
-      localStats: this.aggregateQuestionStats(attemptIds.size, questionNodes),
+      localStats: this.aggregateQuestionStats(questionNodes),
       questions: questionNodes,
     };
   }
 
   // 真题 module 没有自己的答卷记录，指标由它包含的题目汇总
-  private aggregateQuestionStats(participants: number, questionNodes: BankQuestion[]): BankStats {
-    const discriminations = questionNodes
-      .map((node) => node.stats.discrimination)
-      .filter((value): value is number => value !== null);
-    const answeredCount = questionNodes.reduce((total, node) => total + node.stats.participants, 0);
-    const correctCount = questionNodes.reduce(
-      (total, node) => total + (node.stats.accuracy ?? 0) * node.stats.participants,
+  private aggregateQuestionStats(questionNodes: BankQuestion[]): BankStats {
+    const participants = questionNodes.reduce(
+      (total, node) => Math.max(total, node.stats.participants),
       0
     );
 
     return {
       participants,
       questionCount: questionNodes.length,
-      accuracy: answeredCount > 0 ? round(correctCount / answeredCount, 4) : null,
+      accuracy: averageQuestionAccuracy(questionNodes),
       medianScorePercent: null,
       scoreVariance: null,
       medianTimeMs: null,
-      discrimination:
-        discriminations.length > 0
-          ? round(
-              discriminations.reduce((total, value) => total + value, 0) / discriminations.length
-            )
-          : null,
     };
   }
 
   private toQuestionNode(
     question: QuestionBankRow,
     orderIndex: number,
-    attempts: AttemptTiming[]
+    stat: QuestionStatCounts | undefined
   ): BankQuestion {
     const choices = question.choices as { key: string; html: string }[];
     const answerKey = question.answerKey as { correct?: string };
     const correctKey = (answerKey.correct as ChoiceKey) ?? null;
-    const outcome = questionOutcome(attempts, question.id, correctKey);
 
     const stats: BankStats = {
-      participants: attempts.length,
+      participants: stat?.exposureCount ?? 0,
       questionCount: 1,
-      accuracy: accuracyOf(outcome),
+      accuracy: questionStatAccuracy(stat),
       medianScorePercent: null,
       scoreVariance: null,
-      medianTimeMs: medianTimeMsOf(outcome),
-      discrimination: discriminationOf(attempts, question.id, correctKey),
+      medianTimeMs: stat?.medianTimeMs ?? null,
     };
 
     return {
@@ -397,20 +369,22 @@ export class ExamBankService {
       questionType: question.questionType,
       knowledgePoint: question.knowledgePoint,
       sourceNote: question.sourceNote,
-      difficulty: question.difficulty,
       stats,
       refStats: questionRefStats(question),
-      choiceStats: toChoiceStats(
+      choiceStats: toQuestionStatChoiceStats(
         choices.map((choice) => choice.key as ChoiceKey),
-        outcome,
+        stat,
         correctKey
       ),
     };
   }
 
-  private toQuestionNodes(module: ModuleEntry, attempts: AttemptTiming[]): BankQuestion[] {
+  private toQuestionNodes(
+    module: ModuleEntry,
+    statsByQuestion: Map<string, QuestionStatCounts>
+  ): BankQuestion[] {
     return sortedQuestions(module).map((entry) =>
-      this.toQuestionNode(entry.question, entry.orderIndex, attempts)
+      this.toQuestionNode(entry.question, entry.orderIndex, statsByQuestion.get(entry.question.id))
     );
   }
 
@@ -420,23 +394,14 @@ export class ExamBankService {
     moduleTimeSums: number[] | null
   ): BankStats {
     const hasTiming = (moduleTimeSums ?? []).some((value) => value > 0);
-    const discriminations = questionNodes
-      .map((node) => node.stats.discrimination)
-      .filter((value): value is number => value !== null);
     const scorePercents = attempts
       .map((attempt) => attempt.scorePercent)
       .filter((value): value is number => value !== null);
-    const questionCount = questionNodes.length;
-    const answeredCount = questionNodes.reduce((total, node) => total + node.stats.participants, 0);
-    const correctCount = questionNodes.reduce(
-      (total, node) => total + (node.stats.accuracy ?? 0) * node.stats.participants,
-      0
-    );
 
     return {
       participants: attempts.length,
-      questionCount,
-      accuracy: answeredCount > 0 ? round(correctCount / answeredCount, 4) : null,
+      questionCount: questionNodes.length,
+      accuracy: averageQuestionAccuracy(questionNodes),
       medianScorePercent:
         scorePercents.length > 0 ? round(median(scorePercents) as number, 2) : null,
       scoreVariance: scoreVarianceOf(scorePercents),
@@ -444,21 +409,16 @@ export class ExamBankService {
         moduleTimeSums !== null && hasTiming && moduleTimeSums.length > 0
           ? Math.round(median(moduleTimeSums) as number)
           : null,
-      discrimination:
-        discriminations.length > 0
-          ? round(
-              discriminations.reduce((total, value) => total + value, 0) / discriminations.length
-            )
-          : null,
     };
   }
 
   private toModuleSummary(
     module: ModuleEntry,
     sectionTitle: string,
-    attempts: AttemptTiming[]
+    attempts: AttemptTiming[],
+    statsByQuestion: Map<string, QuestionStatCounts>
   ): BankModuleSummary {
-    const questionNodes = this.toQuestionNodes(module, attempts);
+    const questionNodes = this.toQuestionNodes(module, statsByQuestion);
     const moduleTimeSums = attempts.map((attempt) => {
       let total = 0;
       for (const entry of sortedQuestions(module)) {
@@ -473,20 +433,25 @@ export class ExamBankService {
       durationSec: module.durationSec,
       allowReview: module.allowReview,
       timed: module.timed,
-      difficultyLabel: difficultyLabel(module.questions),
       stats: this.groupStats(attempts, questionNodes, moduleTimeSums),
     };
   }
 
-  private toExamSummary(exam: ExamWithTree, attempts: AttemptTiming[]): BankExamSummary {
+  private toExamSummary(
+    exam: ExamWithTree,
+    attempts: AttemptTiming[],
+    statsByQuestion: Map<string, QuestionStatCounts>
+  ): BankExamSummary {
     const modules = sortedSections(exam).flatMap(sortedModules);
     const moduleSummaries = sortedSections(exam).flatMap((section) =>
       sortedModules(section).map((module) =>
-        this.toModuleSummary(module, section.title, attempts)
+        this.toModuleSummary(module, section.title, attempts, statsByQuestion)
       )
     );
 
-    const allQuestionNodes = modules.flatMap((module) => this.toQuestionNodes(module, attempts));
+    const allQuestionNodes = modules.flatMap((module) =>
+      this.toQuestionNodes(module, statsByQuestion)
+    );
     const examTimeSums = attempts.map((attempt) => {
       let total = 0;
       for (const module of modules) {
@@ -508,12 +473,16 @@ export class ExamBankService {
     };
   }
 
-  private toExamDetail(exam: ExamWithTree, attempts: AttemptTiming[]): BankExamDetail {
-    const summary = this.toExamSummary(exam, attempts);
+  private toExamDetail(
+    exam: ExamWithTree,
+    attempts: AttemptTiming[],
+    statsByQuestion: Map<string, QuestionStatCounts>
+  ): BankExamDetail {
+    const summary = this.toExamSummary(exam, attempts, statsByQuestion);
     const modules = sortedSections(exam).flatMap(sortedModules);
     const withQuestions: BankModuleDetail[] = modules.map((module, index) => ({
       ...summary.modules[index],
-      questions: this.toQuestionNodes(module, attempts),
+      questions: this.toQuestionNodes(module, statsByQuestion),
     }));
     return { ...summary, modules: withQuestions };
   }
@@ -527,8 +496,6 @@ export class ExamBankService {
       switch (query.sortBy) {
         case 'accuracy':
           return node.stats.accuracy;
-        case 'discrimination':
-          return node.stats.discrimination;
         case 'medianScore':
           return node.stats.medianScorePercent;
         case 'medianTime':

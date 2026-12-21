@@ -10,7 +10,7 @@ import { logger } from './common/logger';
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
   app.setGlobalPrefix('api');
-  app.enableCors({ origin: true });
+  app.enableCors({ origin: true, exposedHeaders: ['x-access-token'] });
   app.enableShutdownHooks();
 
   // 题目图片按内容哈希命名，内容不会变，因此可以长期缓存

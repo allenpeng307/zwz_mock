@@ -30,7 +30,9 @@
     "api:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/api-smoke.ps1",
     "inspect": "node tools/inspect-jsonl.mjs",
     "user:create": "tsx tools/create-user.ts",
-    "import:legacy": "tsx tools/import-legacy-jsonl.ts"
+    "import:legacy": "tsx tools/import-legacy-jsonl.ts",
+    "stats:rebuild": "tsx tools/rebuild-question-stats.ts",
+    "stats:backfill": "tsx tools/backfill-import-stats.ts"
   },
   "devDependencies": {
     "@satmock/contracts": "workspace:*",

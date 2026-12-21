@@ -22,7 +22,7 @@ function Invoke-Api {
     }
     try {
         $response = Invoke-WebRequest @params
-        return [pscustomobject]@{ Status = [int]$response.StatusCode; Content = $response.Content }
+        return [pscustomobject]@{ Status = [int]$response.StatusCode; Content = $response.Content; Headers = $response.Headers }
     }
     catch {
         $response = $_.Exception.Response
@@ -32,8 +32,21 @@ function Invoke-Api {
             $reader = New-Object IO.StreamReader($response.GetResponseStream(), [System.Text.Encoding]::UTF8)
             $bodyText = $reader.ReadToEnd()
         }
-        return [pscustomobject]@{ Status = [int]$response.StatusCode; Content = $bodyText }
+        return [pscustomobject]@{ Status = [int]$response.StatusCode; Content = $bodyText; Headers = $response.Headers }
     }
+}
+
+function Get-JwtPayload {
+    param([string]$Jwt)
+    $parts = $Jwt.Split('.')
+    if ($parts.Count -ne 3) { throw "JWT 格式错误：$Jwt" }
+    $payload = $parts[1].Replace('-', '+').Replace('_', '/')
+    switch ($payload.Length % 4) {
+        2 { $payload += '==' }
+        3 { $payload += '=' }
+    }
+    $bytes = [Convert]::FromBase64String($payload)
+    return ([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)
 }
 
 function Assert-Equal {
@@ -60,6 +73,15 @@ delete from "Question" where "sourceNote" = 'M4 acceptance run';
 $teacherLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'teacher'; password = 'demo1234' }
 Assert-Equal 'teacher login' 201 $teacherLogin.Status
 $teacherToken = ($teacherLogin.Content | ConvertFrom-Json).accessToken
+$teacherPayload = Get-JwtPayload $teacherToken
+Assert-Equal 'session ttl is one hour' 3600 (([int64]$teacherPayload.exp) - ([int64]$teacherPayload.iat))
+$renewMe = Invoke-Api -Method GET -Path '/auth/me' -Token $teacherToken
+Assert-Equal 'session renewal header present' 'True' ([string]::IsNullOrEmpty($renewMe.Headers['x-access-token']) -eq $false)
+$renewedToken = [string]$renewMe.Headers['x-access-token']
+$renewedPayload = Get-JwtPayload $renewedToken
+Assert-Equal 'renewed session ttl is one hour' 3600 (([int64]$renewedPayload.exp) - ([int64]$renewedPayload.iat))
+$renewMeAgain = Invoke-Api -Method GET -Path '/auth/me' -Token $renewedToken
+Assert-Equal 'renewed token accepted' 200 $renewMeAgain.Status
 
 $studentLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'stu01'; password = 'demo1234' }
 Assert-Equal 'student login' 201 $studentLogin.Status
@@ -219,7 +241,6 @@ Assert-Equal 'review q2 source note' 'M4 acceptance run' $reviewQ2.sourceNote
 Assert-Equal 'review q1 accuracy' 1 $reviewQ1.stats.accuracy
 Assert-Equal 'review q2 accuracy' 0 $reviewQ2.stats.accuracy
 Assert-Equal 'review q2 median time' 15000 $reviewQ2.stats.medianTimeMs
-Assert-Equal 'review q2 discrimination empty' 'True' ($null -eq $reviewQ2.stats.discrimination)
 Assert-Equal 'review q2 choice A count' 1 (($reviewQ2.choiceStats | Where-Object { $_.key -eq 'A' }).count)
 Assert-Equal 'review q2 choice A percent' 100 (($reviewQ2.choiceStats | Where-Object { $_.key -eq 'A' }).percent)
 Assert-Equal 'review q2 choice C marked correct' 'True' (($reviewQ2.choiceStats | Where-Object { $_.key -eq 'C' }).isCorrect)
@@ -282,7 +303,9 @@ $statQuery = Join-Path $TmpDir 'accept-m4-stat.sql'
 $idList = ($questionIds | ForEach-Object { "'$_'" }) -join ','
 @"
 select coalesce(json_agg(t), '[]') from (
-  select "questionId", "exposureCount", "correctCount", "avgTimeMs"
+  select "questionId", "exposureCount", "correctCount",
+         "choiceACount", "choiceBCount", "choiceCCount", "choiceDCount",
+         "timeSampleCount", "medianTimeMs"
   from "QuestionStat" where "questionId" in ($idList)
 ) t;
 "@ | Set-Content -Path $statQuery -Encoding ASCII
@@ -299,10 +322,18 @@ Assert-Equal 'stat q2 correct' 0 $statByQuestion[($questionIds[1])].correctCount
 Assert-Equal 'stat q3 correct' 1 $statByQuestion[($questionIds[2])].correctCount
 Assert-Equal 'stat q4 correct' 1 $statByQuestion[($questionIds[3])].correctCount
 Assert-Equal 'stat q5 correct' 0 $statByQuestion[($questionIds[4])].correctCount
-Assert-Equal 'stat q1 avg time' 10000 $statByQuestion[($questionIds[0])].avgTimeMs
-Assert-Equal 'stat q2 avg time' 15000 $statByQuestion[($questionIds[1])].avgTimeMs
-Assert-Equal 'stat q3 avg time' 4000 $statByQuestion[($questionIds[2])].avgTimeMs
-Assert-Equal 'stat q4 avg time is null' 'True' ($null -eq $statByQuestion[($questionIds[3])].avgTimeMs)
+Assert-Equal 'stat q1 choice B' 1 $statByQuestion[($questionIds[0])].choiceBCount
+Assert-Equal 'stat q2 choice A' 1 $statByQuestion[($questionIds[1])].choiceACount
+Assert-Equal 'stat q2 choice C' 0 $statByQuestion[($questionIds[1])].choiceCCount
+Assert-Equal 'stat q3 choice C' 1 $statByQuestion[($questionIds[2])].choiceCCount
+Assert-Equal 'stat q4 choice D' 1 $statByQuestion[($questionIds[3])].choiceDCount
+Assert-Equal 'stat q5 choice A' 1 $statByQuestion[($questionIds[4])].choiceACount
+Assert-Equal 'stat q1 median time' 10000 $statByQuestion[($questionIds[0])].medianTimeMs
+Assert-Equal 'stat q2 median time' 15000 $statByQuestion[($questionIds[1])].medianTimeMs
+Assert-Equal 'stat q3 median time' 4000 $statByQuestion[($questionIds[2])].medianTimeMs
+Assert-Equal 'stat q4 median time is null' 'True' ($null -eq $statByQuestion[($questionIds[3])].medianTimeMs)
+Assert-Equal 'stat q5 median time is null' 'True' ($null -eq $statByQuestion[($questionIds[4])].medianTimeMs)
+Assert-Equal 'stat q2 time samples' 1 $statByQuestion[($questionIds[1])].timeSampleCount
 
 $resubmit = Invoke-Api -Method POST -Path "/attempts/$attemptId/submit" -Body $submitPayload -Token $studentToken
 Assert-Equal 'resubmit is idempotent' 201 $resubmit.Status
@@ -310,6 +341,184 @@ $statsAfter = (& $psql -h 127.0.0.1 -p $Port -U satmock -d satmock -tAf $statQue
 $afterByQuestion = @{}
 foreach ($row in $statsAfter) { $afterByQuestion[$row.questionId] = $row }
 Assert-Equal 'resubmit does not double exposure' 1 $afterByQuestion[($questionIds[0])].exposureCount
+Assert-Equal 'resubmit does not double choice count' 1 $afterByQuestion[($questionIds[1])].choiceACount
+Assert-Equal 'resubmit does not double time samples' 1 $afterByQuestion[($questionIds[1])].timeSampleCount
+
+Write-Host ''
+Write-Host 'Overall question stats across exams' -ForegroundColor Cyan
+$student2Login = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'stu02'; password = 'demo1234' }
+Assert-Equal 'second student login' 201 $student2Login.Status
+$student2Token = ($student2Login.Content | ConvertFrom-Json).accessToken
+
+$exam2 = Invoke-Api -Method POST -Path '/exams' -Body @{ title = 'M4 acceptance exam' } -Token $teacherToken
+$exam2Id = ($exam2.Content | ConvertFrom-Json).id
+Assert-Equal 'create second exam' 201 $exam2.Status
+$draft2 = @{
+    title    = 'M4 acceptance exam'
+    sections = @(
+        @{
+            sectionKey = 's1'
+            title      = 'Reading and Writing'
+            modules    = @(
+                @{ moduleKey = 'm1'; title = 'Module 1'; durationSec = 60; allowReview = $true; questionIds = @($questionIds[1]) }
+            )
+        }
+    )
+}
+$saved2 = Invoke-Api -Method PUT -Path "/exams/$exam2Id" -Body $draft2 -Token $teacherToken
+Assert-Equal 'save second draft' 200 $saved2.Status
+$ready2 = Invoke-Api -Method POST -Path "/exams/$exam2Id/ready" -Token $teacherToken
+Assert-Equal 'second exam ready' 201 $ready2.Status
+$code2 = ($ready2.Content | ConvertFrom-Json).code
+$roster2 = Invoke-Api -Method POST -Path "/exams/$exam2Id/roster" -Body @{ usernames = @('stu02') } -Token $teacherToken
+Assert-Equal 'second roster import' 1 (($roster2.Content | ConvertFrom-Json).added)
+$join2 = Invoke-Api -Method POST -Path '/student/join' -Body @{ code = $code2 } -Token $student2Token
+$attempt2Id = ($join2.Content | ConvertFrom-Json).attemptId
+Assert-Equal 'join second exam' 201 $join2.Status
+$questions2Body = (Invoke-Api -Method GET -Path "/attempts/$attempt2Id/questions" -Token $student2Token).Content | ConvertFrom-Json
+$module2Id = $questions2Body.sections[0].modules[0].id
+$start2 = Invoke-Api -Method POST -Path "/attempts/$attempt2Id/modules/$module2Id/start" -Token $student2Token
+Assert-Equal 'start second module' 201 $start2.Status
+$events2 = Invoke-Api -Method POST -Path "/attempts/$attempt2Id/events" -Body @{
+    events = @(
+        @{ seq = 1; type = 'module_start'; moduleId = $module2Id; clientElapsedMs = 0 },
+        @{ seq = 2; type = 'question_view'; moduleId = $module2Id; questionId = $questionIds[1]; clientElapsedMs = 1000 },
+        @{ seq = 3; type = 'module_submit'; moduleId = $module2Id; clientElapsedMs = 6000 }
+    )
+} -Token $student2Token
+Assert-Equal 'append second attempt events' 201 $events2.Status
+$submit2 = Invoke-Api -Method POST -Path "/attempts/$attempt2Id/submit" -Body @{
+    attemptId           = $attempt2Id
+    answers             = @(
+        @{ questionId = $questionIds[1]; choiceKey = 'C'; flagged = $false; changeCount = 1 }
+    )
+    moduleStates        = @()
+    clientSubmittedAtMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+} -Token $student2Token
+Assert-Equal 'submit second attempt' 201 $submit2.Status
+
+$reviewAfter = (Invoke-Api -Method GET -Path "/attempts/$attemptId" -Token $teacherToken).Content | ConvertFrom-Json
+$reviewAfterQ2 = $reviewAfter.questions | Where-Object { $_.questionId -eq $questionIds[1] }
+Assert-Equal 'overall q2 accuracy' 0.5 $reviewAfterQ2.stats.accuracy
+Assert-Equal 'overall q2 choice A count' 1 (($reviewAfterQ2.choiceStats | Where-Object { $_.key -eq 'A' }).count)
+Assert-Equal 'overall q2 choice A percent' 50 (($reviewAfterQ2.choiceStats | Where-Object { $_.key -eq 'A' }).percent)
+Assert-Equal 'overall q2 choice C count' 1 (($reviewAfterQ2.choiceStats | Where-Object { $_.key -eq 'C' }).count)
+Assert-Equal 'overall q2 choice C percent' 50 (($reviewAfterQ2.choiceStats | Where-Object { $_.key -eq 'C' }).percent)
+Assert-Equal 'overall q2 median time from histogram' 10000 $reviewAfterQ2.stats.medianTimeMs
+
+$statsOverall = (& $psql -h 127.0.0.1 -p $Port -U satmock -d satmock -tAf $statQuery).Trim() | ConvertFrom-Json
+$overallByQuestion = @{}
+foreach ($row in $statsOverall) { $overallByQuestion[$row.questionId] = $row }
+$overallQ2 = $overallByQuestion[($questionIds[1])]
+Assert-Equal 'overall stat q2 exposure' 2 $overallQ2.exposureCount
+Assert-Equal 'overall stat q2 correct' 1 $overallQ2.correctCount
+Assert-Equal 'overall stat q2 choice A' 1 $overallQ2.choiceACount
+Assert-Equal 'overall stat q2 choice C' 1 $overallQ2.choiceCCount
+Assert-Equal 'overall stat q2 time samples' 2 $overallQ2.timeSampleCount
+Assert-Equal 'overall stat q2 median time from histogram' 10000 $overallQ2.medianTimeMs
+
+$bankDetail = (Invoke-Api -Method GET -Path "/exams/$examId/bank" -Token $teacherToken).Content | ConvertFrom-Json
+$bankModule = $bankDetail.modules | Where-Object { $_.title -eq 'Module 1' }
+Assert-Equal 'module equal-weight accuracy' 0.8333 $bankModule.stats.accuracy
+$bankQ2 = $bankModule.questions | Where-Object { $_.questionId -eq $questionIds[1] }
+Assert-Equal 'bank q2 participants' 2 $bankQ2.stats.participants
+Assert-Equal 'bank q2 median time from histogram' 10000 $bankQ2.stats.medianTimeMs
+
+Write-Host ''
+Write-Host 'Wrong question notebook' -ForegroundColor Cyan
+$wrongList = Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId" -Token $studentToken
+$wrongBody = $wrongList.Content | ConvertFrom-Json
+Assert-Equal 'wrong list status' 200 $wrongList.Status
+Assert-Equal 'wrong list total' 2 $wrongBody.total
+Assert-Equal 'wrong list page items' 2 (@($wrongBody.items).Count)
+$wrongQ2 = @($wrongBody.items | Where-Object { $_.questionId -eq $questionIds[1] })[0]
+$wrongQ5 = @($wrongBody.items | Where-Object { $_.questionId -eq $questionIds[4] })[0]
+Assert-Equal 'wrong q2 my choice' 'A' $wrongQ2.myChoiceKey
+Assert-Equal 'wrong q2 correct choice' 'C' $wrongQ2.correctChoiceKey
+Assert-Equal 'wrong q2 module' 'Module 1' $wrongQ2.moduleTitle
+Assert-Equal 'wrong q2 analyzed false' 'False' $wrongQ2.analyzed
+Assert-Equal 'wrong q5 my choice' 'A' $wrongQ5.myChoiceKey
+Assert-Equal 'wrong q5 correct choice' 'B' $wrongQ5.correctChoiceKey
+$wrongAll = (Invoke-Api -Method GET -Path '/wrong-questions' -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong list includes m4 exam facet' 1 (@($wrongAll.facets.exams | Where-Object { $_.examId -eq $examId }).Count)
+
+$wrongSearch = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId&keyword=question%202" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong search total' 1 $wrongSearch.total
+Assert-Equal 'wrong search q2' $questionIds[1] $wrongSearch.items[0].questionId
+$wrongExam = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong exam filter total' 2 $wrongExam.total
+$wrongSorted = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId&sortBy=questionOrder&sortOrder=asc" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong sort first q2' $questionIds[1] $wrongSorted.items[0].questionId
+Assert-Equal 'wrong sort second q5' $questionIds[4] $wrongSorted.items[1].questionId
+$wrongUnanalyzed = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId&status=unanalyzed" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong unanalyzed total' 2 $wrongUnanalyzed.total
+
+$saveWrong = Invoke-Api -Method PUT -Path "/wrong-questions/$attemptId/$($questionIds[1])/analysis" -Body @{
+    contentHtml = '<p><b>bold</b><i>italic</i><u>underline</u><mark>highlight</mark><script>alert(1)</script></p>'
+} -Token $studentToken
+$saveWrongBody = $saveWrong.Content | ConvertFrom-Json
+Assert-Equal 'save wrong analysis status' 200 $saveWrong.Status
+Assert-Equal 'save wrong analysis analyzed' 'True' $saveWrongBody.analyzed
+Assert-Equal 'wrong analysis keeps bold' 'True' ($saveWrongBody.contentHtml.Contains('<b>bold</b>'))
+Assert-Equal 'wrong analysis keeps italic' 'True' ($saveWrongBody.contentHtml.Contains('<i>italic</i>'))
+Assert-Equal 'wrong analysis keeps underline' 'True' ($saveWrongBody.contentHtml.Contains('<u>underline</u>'))
+Assert-Equal 'wrong analysis keeps highlight' 'True' ($saveWrongBody.contentHtml.Contains('<mark>highlight</mark>'))
+Assert-Equal 'wrong analysis strips script' 'False' ($saveWrongBody.contentHtml.Contains('<script'))
+
+$getWrong = Invoke-Api -Method GET -Path "/wrong-questions/$attemptId/$($questionIds[1])/analysis" -Token $studentToken
+$getWrongBody = $getWrong.Content | ConvertFrom-Json
+Assert-Equal 'get wrong analysis status' 200 $getWrong.Status
+Assert-Equal 'get wrong analysis analyzed' 'True' $getWrongBody.analyzed
+Assert-Equal 'get wrong analysis persists html' $saveWrongBody.contentHtml $getWrongBody.contentHtml
+
+$wrongAnalyzed = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId&status=analyzed" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong analyzed total' 1 $wrongAnalyzed.total
+Assert-Equal 'wrong analyzed q2' $questionIds[1] $wrongAnalyzed.items[0].questionId
+Assert-Equal 'wrong analyzed flag' 'True' $wrongAnalyzed.items[0].analyzed
+Assert-Equal 'wrong analyzed html present' 'True' ($wrongAnalyzed.items[0].analysisHtml.Contains('<mark>highlight</mark>'))
+$wrongUnanalyzedAfter = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId&status=unanalyzed" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong unanalyzed after save' 1 $wrongUnanalyzedAfter.total
+Assert-Equal 'wrong unanalyzed after save q5' $questionIds[4] $wrongUnanalyzedAfter.items[0].questionId
+
+$examAttemptsAfterSave = (Invoke-Api -Method GET -Path "/exams/$examId/attempts" -Token $teacherToken).Content | ConvertFrom-Json
+$attemptRowAfterSave = @($examAttemptsAfterSave.items | Where-Object { $_.username -eq 'stu01' })[0]
+Assert-Equal 'teacher table wrong count' 2 $attemptRowAfterSave.wrongQuestionCount
+Assert-Equal 'teacher table analyzed count' 1 $attemptRowAfterSave.analyzedWrongQuestionCount
+Assert-Equal 'teacher table status after partial analysis' 'SUBMITTED' $attemptRowAfterSave.status
+$reviewWithAnalysis = (Invoke-Api -Method GET -Path "/attempts/$attemptId" -Token $teacherToken).Content | ConvertFrom-Json
+$reviewAnalysisQ2 = @($reviewWithAnalysis.questions | Where-Object { $_.questionId -eq $questionIds[1] })[0]
+$reviewAnalysisQ1 = @($reviewWithAnalysis.questions | Where-Object { $_.questionId -eq $questionIds[0] })[0]
+Assert-Equal 'teacher review q2 analysis present' 'True' ($reviewAnalysisQ2.analysisHtml.Contains('<mark>highlight</mark>'))
+Assert-Equal 'teacher review q1 analysis empty' 'True' ($null -eq $reviewAnalysisQ1.analysisHtml)
+
+$saveWrong5 = Invoke-Api -Method PUT -Path "/wrong-questions/$attemptId/$($questionIds[4])/analysis" -Body @{
+    contentHtml = '<p>second</p>'
+} -Token $studentToken
+Assert-Equal 'save second wrong analysis status' 200 $saveWrong5.Status
+$examAttemptsReviewed = (Invoke-Api -Method GET -Path "/exams/$examId/attempts" -Token $teacherToken).Content | ConvertFrom-Json
+$attemptRowReviewed = @($examAttemptsReviewed.items | Where-Object { $_.username -eq 'stu01' })[0]
+Assert-Equal 'teacher table status reviewed' 'REVIEWED' $attemptRowReviewed.status
+Assert-Equal 'teacher table analyzed all wrong' 2 $attemptRowReviewed.analyzedWrongQuestionCount
+$clearWrong5 = Invoke-Api -Method PUT -Path "/wrong-questions/$attemptId/$($questionIds[4])/analysis" -Body @{
+    contentHtml = '<p><br></p>'
+} -Token $studentToken
+Assert-Equal 'clear second wrong analysis status' 200 $clearWrong5.Status
+
+$notWrong = Invoke-Api -Method GET -Path "/wrong-questions/$attemptId/$($questionIds[0])/analysis" -Token $studentToken
+Assert-Equal 'correct question is not in wrong notebook' 400 $notWrong.Status
+$otherStudentWrong = Invoke-Api -Method GET -Path "/wrong-questions/$attemptId/$($questionIds[1])/analysis" -Token $student2Token
+Assert-Equal 'other student cannot read wrong analysis' 403 $otherStudentWrong.Status
+$teacherWrong = Invoke-Api -Method GET -Path '/wrong-questions' -Token $teacherToken
+Assert-Equal 'teacher cannot use student wrong notebook' 403 $teacherWrong.Status
+
+$clearWrong = Invoke-Api -Method PUT -Path "/wrong-questions/$attemptId/$($questionIds[1])/analysis" -Body @{
+    contentHtml = '<p><br></p>'
+} -Token $studentToken
+$clearWrongBody = $clearWrong.Content | ConvertFrom-Json
+Assert-Equal 'clear wrong analysis status' 200 $clearWrong.Status
+Assert-Equal 'clear wrong analysis analyzed false' 'False' $clearWrongBody.analyzed
+$wrongAfterClear = (Invoke-Api -Method GET -Path "/wrong-questions?examId=$examId&status=unanalyzed" -Token $studentToken).Content | ConvertFrom-Json
+Assert-Equal 'wrong unanalyzed after clear' 2 $wrongAfterClear.total
 
 & $psql -h 127.0.0.1 -p $Port -U satmock -d satmock -f $cleanupFile | Out-Null
 

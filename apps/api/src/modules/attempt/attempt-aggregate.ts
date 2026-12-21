@@ -11,12 +11,14 @@ export type AttemptTiming = {
   choiceByQuestion: Map<string, ChoiceKey>;
 };
 
-// 单题在全部已交卷答卷上的作答分布
-export type QuestionOutcome = {
-  correct: number;
-  answered: number;
-  times: number[];
-  choiceCounts: Map<ChoiceKey, number>;
+export type QuestionStatCounts = {
+  exposureCount: number;
+  correctCount: number;
+  choiceACount: number;
+  choiceBCount: number;
+  choiceCCount: number;
+  choiceDCount: number;
+  medianTimeMs: number | null;
 };
 
 export const ATTEMPT_TIMING_INCLUDE = {
@@ -68,10 +70,7 @@ export function toTimingEvent(row: {
 
 type AttemptTimingRow = Prisma.AttemptGetPayload<{ include: typeof ATTEMPT_TIMING_INCLUDE }>;
 
-function buildAttemptTiming(row: AttemptTimingRow): {
-  timing: AttemptTiming;
-  questionIds: Set<string>;
-} {
+function buildAttemptTiming(row: AttemptTimingRow): AttemptTiming {
   const snapshot = AttemptSnapshotSchema.parse(row.snapshot);
   const flat = flattenSnapshotQuestions(snapshot);
   const events = row.events.map(toTimingEvent);
@@ -82,16 +81,13 @@ function buildAttemptTiming(row: AttemptTimingRow): {
     }
   }
   return {
-    timing: {
-      attemptId: row.id,
-      times: computeQuestionTimes(flat, events),
-      scorePercent:
-        row.rawScore !== null && row.maxScore !== null && row.maxScore > 0
-          ? (row.rawScore / row.maxScore) * 100
-          : null,
-      choiceByQuestion,
-    },
-    questionIds: new Set(flat.map((question) => question.questionId)),
+    attemptId: row.id,
+    times: computeQuestionTimes(flat, events),
+    scorePercent:
+      row.rawScore !== null && row.maxScore !== null && row.maxScore > 0
+        ? (row.rawScore / row.maxScore) * 100
+        : null,
+    choiceByQuestion,
   };
 }
 
@@ -109,7 +105,7 @@ export async function loadSubmittedAttemptTimings(
   });
 
   for (const row of rows) {
-    const { timing } = buildAttemptTiming(row);
+    const timing = buildAttemptTiming(row);
     const list = result.get(row.examId) ?? [];
     list.push(timing);
     result.set(row.examId, list);
@@ -117,106 +113,65 @@ export async function loadSubmittedAttemptTimings(
   return result;
 }
 
-// 真题题目会被多套系统组卷重复使用，按题目归并才能覆盖全部答卷
-export async function loadSubmittedAttemptTimingsForQuestions(
-  prisma: PrismaService,
-  questionIds: string[]
-): Promise<Map<string, AttemptTiming[]>> {
-  const result = new Map<string, AttemptTiming[]>();
-  if (questionIds.length === 0) return result;
+export function questionStatAccuracy(stat: QuestionStatCounts | null | undefined): number | null {
+  if (!stat || stat.exposureCount <= 0) return null;
+  return round(stat.correctCount / stat.exposureCount, 4);
+}
 
-  const wanted = new Set(questionIds);
-  const rows = await prisma.client.attempt.findMany({
-    where: {
-      status: 'SUBMITTED',
-      answers: { some: { questionId: { in: questionIds } } },
-    },
-    include: ATTEMPT_TIMING_INCLUDE,
-  });
-
-  for (const row of rows) {
-    const { timing, questionIds: touched } = buildAttemptTiming(row);
-    for (const questionId of touched) {
-      if (!wanted.has(questionId)) continue;
-      const list = result.get(questionId) ?? [];
-      list.push(timing);
-      result.set(questionId, list);
-    }
+function choiceCountOf(stat: QuestionStatCounts, key: ChoiceKey): number {
+  switch (key) {
+    case 'A':
+      return stat.choiceACount;
+    case 'B':
+      return stat.choiceBCount;
+    case 'C':
+      return stat.choiceCCount;
+    case 'D':
+      return stat.choiceDCount;
   }
-  return result;
 }
 
-export function questionOutcome(
-  attempts: AttemptTiming[],
-  questionId: string,
-  correctKey: ChoiceKey | null
-): QuestionOutcome {
-  const outcome: QuestionOutcome = {
-    correct: 0,
-    answered: 0,
-    times: [],
-    choiceCounts: new Map(),
-  };
-  for (const attempt of attempts) {
-    const choice = attempt.choiceByQuestion.get(questionId);
-    if (choice) {
-      outcome.answered += 1;
-      outcome.choiceCounts.set(choice, (outcome.choiceCounts.get(choice) ?? 0) + 1);
-      if (choice === correctKey) outcome.correct += 1;
-    }
-    const time = attempt.times.get(questionId);
-    if (time !== undefined) outcome.times.push(time);
-  }
-  return outcome;
-}
-
-export function accuracyOf(outcome: QuestionOutcome): number | null {
-  return outcome.answered > 0 ? round(outcome.correct / outcome.answered, 4) : null;
-}
-
-export function medianTimeMsOf(outcome: QuestionOutcome): number | null {
-  const value = median(outcome.times);
-  return value === null ? null : Math.round(value);
-}
-
-// 区分度：按总分把答卷对半分组，题目在高低两组的正确率之差；答卷不足 4 份时不出数
-export function discriminationOf(
-  attempts: AttemptTiming[],
-  questionId: string,
-  correctKey: ChoiceKey | null
-): number | null {
-  if (correctKey === null) return null;
-  const scored = attempts.filter((attempt) => attempt.scorePercent !== null);
-  if (scored.length < 4) return null;
-  const sorted = [...scored].sort(
-    (left, right) => (left.scorePercent as number) - (right.scorePercent as number)
-  );
-  const half = Math.floor(sorted.length / 2);
-  if (half === 0) return null;
-  const lower = sorted.slice(0, half);
-  const upper = sorted.slice(sorted.length - half);
-  const rate = (group: AttemptTiming[]) => {
-    let correct = 0;
-    for (const attempt of group) {
-      if (attempt.choiceByQuestion.get(questionId) === correctKey) correct += 1;
-    }
-    return correct / group.length;
-  };
-  return round(rate(upper) - rate(lower));
-}
-
-export function toChoiceStats(
+export function toQuestionStatChoiceStats(
   choiceKeys: readonly ChoiceKey[],
-  outcome: QuestionOutcome,
+  stat: QuestionStatCounts | null | undefined,
   correctKey: ChoiceKey | null
 ): BankChoiceStat[] {
+  const answered = stat
+    ? stat.choiceACount + stat.choiceBCount + stat.choiceCCount + stat.choiceDCount
+    : 0;
   return choiceKeys.map((key) => {
-    const count = outcome.choiceCounts.get(key) ?? 0;
+    const count = stat ? choiceCountOf(stat, key) : 0;
     return {
       key,
       count,
-      percent: outcome.answered > 0 ? round((count / outcome.answered) * 100, 1) : 0,
+      percent: answered > 0 ? round((count / answered) * 100, 1) : 0,
       isCorrect: key === correctKey,
     };
   });
+}
+
+// 用时按 1 秒四舍五入分桶，直方图键数量有上界，交卷时增量维护
+export function toTimeBucketMs(timeMs: number): number {
+  return Math.max(0, Math.round(timeMs / 1000) * 1000);
+}
+
+export function medianFromBucketCounts(buckets: Map<number, number>): number | null {
+  let total = 0;
+  for (const count of buckets.values()) total += count;
+  if (total === 0) return null;
+
+  const entries = [...buckets.entries()].sort((left, right) => left[0] - right[0]);
+  const positions =
+    total % 2 === 1 ? [Math.floor(total / 2)] : [total / 2 - 1, total / 2];
+  const values: number[] = [];
+  let cumulative = 0;
+  let cursor = 0;
+  for (const target of positions) {
+    while (cursor < entries.length && cumulative + entries[cursor][1] <= target) {
+      cumulative += entries[cursor][1];
+      cursor += 1;
+    }
+    values.push(entries[cursor][0]);
+  }
+  return Math.round((values[0] + values[values.length - 1]) / 2);
 }

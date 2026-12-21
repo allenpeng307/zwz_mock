@@ -54,11 +54,9 @@ import { ApiError, api } from '../../lib/apiClient';
 import {
   ATTEMPT_STATUS_COLORS,
   ATTEMPT_STATUS_LABELS,
-  DIFFICULTY_LABELS,
   EXAM_STATUS_LABELS,
   QUESTION_STATUS_COLORS,
   QUESTION_STATUS_LABELS,
-  difficultyLabel,
   formatDateTime,
   formatDuration,
   formatDurationMs,
@@ -578,6 +576,14 @@ export function ExamEditPage() {
         record.rawScore === null ? '—' : `${record.rawScore} / ${record.maxScore ?? '—'}`,
     },
     {
+      title: '错题分析',
+      width: 110,
+      render: (_, record) =>
+        record.status === 'SUBMITTED' || record.status === 'REVIEWED'
+          ? `${record.analyzedWrongQuestionCount}/${record.wrongQuestionCount}`
+          : '未交卷',
+    },
+    {
       title: '开考时间',
       dataIndex: 'startedAt',
       width: 180,
@@ -1017,23 +1023,6 @@ export function ExamEditPage() {
                 />
                 <Select
                   allowClear
-                  placeholder="全部难度"
-                  className="w-[15%] min-w-[7rem]"
-                  value={poolQuery.difficulty}
-                  options={Object.entries(DIFFICULTY_LABELS).map(([value, label]) => ({
-                    value: Number(value),
-                    label,
-                  }))}
-                  onChange={(difficulty) =>
-                    setPoolQuery((current) => ({
-                      ...current,
-                      difficulty: difficulty ?? undefined,
-                      page: 1,
-                    }))
-                  }
-                />
-                <Select
-                  allowClear
                   placeholder="全部状态"
                   className="w-[15%] min-w-[7rem]"
                   value={poolQuery.status}
@@ -1055,10 +1044,7 @@ export function ExamEditPage() {
                     (poolData?.items ?? []).map((question) => {
                       const selected = activeModule.questionIds.includes(question.id);
                       const poolExpanded = expandedPoolIds.has(question.id);
-                      const accuracy =
-                        question.stat && question.stat.exposureCount > 0
-                          ? question.stat.correctCount / question.stat.exposureCount
-                          : null;
+                      const accuracy = question.stat?.accuracy ?? null;
                       return (
                         <div
                           key={question.id}
@@ -1087,7 +1073,6 @@ export function ExamEditPage() {
                                 {question.knowledgePoint && (
                                   <Tag className="m-0">{question.knowledgePoint}</Tag>
                                 )}
-                                <Tag className="m-0">{difficultyLabel(question.difficulty)}</Tag>
                                 <Tag
                                   color={QUESTION_STATUS_COLORS[question.status]}
                                   className="m-0"
@@ -1102,9 +1087,9 @@ export function ExamEditPage() {
                                   </span>
                                 </span>
                                 <span className="text-xs text-slate-500">
-                                  平均用时
+                                  中位用时
                                   <span className="ml-1 font-medium text-slate-800">
-                                    {formatDurationMs(question.stat?.avgTimeMs ?? null)}
+                                    {formatDurationMs(question.stat?.medianTimeMs ?? null)}
                                   </span>
                                 </span>
                               </div>
@@ -1308,9 +1293,6 @@ export function ExamEditPage() {
                         <Tag className="m-0">
                           {module.timed ? formatDuration(module.durationSec) : '不计时'}
                         </Tag>
-                        {module.difficultyLabel ? (
-                          <Tag className="m-0">{module.difficultyLabel}</Tag>
-                        ) : null}
                       </div>
                     </button>
                   ))}
@@ -1387,9 +1369,6 @@ export function ExamEditPage() {
                         <span className="text-sm font-medium text-slate-800">{module.title}</span>
                         <Tag className="m-0">{module.subject}</Tag>
                         <Tag className="m-0">{module.questionCount} 题</Tag>
-                        {module.refStats?.level ? (
-                          <Tag className="m-0">{difficultyLabel(module.refStats.level)}</Tag>
-                        ) : null}
                       </div>
                     </button>
                   ))}
