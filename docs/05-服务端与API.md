@@ -147,7 +147,7 @@ apps/api/src/
 | GET | `/exams/bank/source` | 老师 | 真题卷列表：来源系列树 + 真题 module 与外部统计 |
 | GET | `/exams/bank/source/:id` | 老师 | 单份真题卷：真题 module、题目、外部统计与我们的作答统计 |
 
-`BankQuestion.refStats` 是原题库自带的逐题统计（正确率、样本量），`BankQuestion.stats` 是本系统已交卷答卷的统计（题目正确率与中位用时来自 `QuestionStat`）。两者分开存储、分开展示，不混算；原题库统计不写入 `QuestionStat`。原题库的区分度与难度等级仍保存在数据库字段中，界面不再展示。
+`BankQuestion.refStats` 是原题库自带的逐题统计（正确率、样本量），`BankQuestion.stats` 是本系统已交卷答卷的统计（题目正确率与中位用时来自 `QuestionStat`）。两者分开展示；导入器只将原题库逐题统计写入 `Question.ref*`，生产存量题目由 `pnpm stats:backfill` 从原始 jsonl 换算写入 `QuestionStat` 并与本系统答卷统计叠加。原题库的区分度与难度等级仍保存在数据库字段中，界面不再展示。
 
 ### 3.6 套题考试入口 `/exams`
 

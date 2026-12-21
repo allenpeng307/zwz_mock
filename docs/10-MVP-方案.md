@@ -760,7 +760,7 @@ satmock/
 1. **passage 与 stem 是两个字段**（`passageHtml` / `stemHtml`），源数据里分别叫 `readingMaterial` / `content`
 2. **技能标签两级**：`skillDomain`（官方 8 domain）+ `skillSub`（二级知识点），从 `qtype` / `knowledges[].knowledge` 映射
 3. **`externalId` 唯一 + `ON CONFLICT DO NOTHING`**，同一文件重复导入不产生重复题，也不覆盖手工修改
-4. **外部统计与本系统统计分开**：原题库的 `cratepercent` / `cotdone` / `discrimination` 只写入 `Question.ref*`，不写 `QuestionStat`
+4. **导入时外部统计与本系统统计分开**：原题库的 `cratepercent` / `cotdone` / `discrimination` 在导入时写入 `Question.ref*`，不写 `QuestionStat`；生产存量题目的答题统计由 `pnpm stats:backfill` 从原始 jsonl 回填到 `QuestionStat` 并与本系统已交卷答卷统计叠加
 
 > ⚠️ 目前导入的是 **2 个 module / 54 题（全 R&W）**，无 Math、无其它 module，**组不出完整 98 题模考卷**。详见 11 章第 9 节。
 
