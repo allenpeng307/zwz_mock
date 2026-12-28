@@ -97,6 +97,7 @@ export function ExamEditPage() {
   const [allClasses, setAllClasses] = useState<ClassGroup[]>([]);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [savingClasses, setSavingClasses] = useState(false);
+  const [removingRosterId, setRemovingRosterId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -415,6 +416,21 @@ export function ExamEditPage() {
     });
   };
 
+  const togglePoolPage = (checked: boolean) => {
+    if (!activeModule) return;
+    const pageIds = (poolData?.items ?? []).map((question) => question.id);
+    if (pageIds.length === 0) return;
+    const pageIdSet = new Set(pageIds);
+    updateModule(activeModule.moduleKey, {
+      questionIds: checked
+        ? [
+            ...activeModule.questionIds,
+            ...pageIds.filter((questionId) => !activeModule.questionIds.includes(questionId)),
+          ]
+        : activeModule.questionIds.filter((questionId) => !pageIdSet.has(questionId)),
+    });
+  };
+
   const removeModule = (moduleKey: string) => {
     updateDraft((current) => ({
       ...current,
@@ -533,6 +549,22 @@ export function ExamEditPage() {
     }
   };
 
+  const removeRosterStudent = async (studentId: string) => {
+    if (!id) return;
+    setRemovingRosterId(studentId);
+    try {
+      const updated = await api.removeRosterStudent(id, studentId);
+      setDetail(updated);
+      message.success('已移出应考名单');
+      await loadAttempts();
+    } catch (error) {
+      if (error instanceof ApiError) message.error(error.message);
+      else reportApiError(error, '移出学生失败');
+    } finally {
+      setRemovingRosterId(null);
+    }
+  };
+
   const saveExamClasses = async () => {
     if (!id) return;
     setSavingClasses(true);
@@ -626,6 +658,76 @@ export function ExamEditPage() {
 
   const errorIssues = issues.filter((issue) => issue.level === 'error');
   const warningIssues = issues.filter((issue) => issue.level === 'warning');
+  const poolItems = poolData?.items ?? [];
+  const selectedOnPage = activeModule
+    ? poolItems.filter((question) => activeModule.questionIds.includes(question.id)).length
+    : 0;
+  const allPageSelected = poolItems.length > 0 && selectedOnPage === poolItems.length;
+  const somePageSelected = selectedOnPage > 0 && !allPageSelected;
+
+  const rosterEditor = (
+    <div>
+      <Typography.Text type="secondary">应考名单</Typography.Text>
+      <Space.Compact className="mt-1 w-full">
+        <Input
+          value={rosterText}
+          disabled={isArchived}
+          onChange={(event) => setRosterText(event.target.value)}
+          placeholder="输入学生用户名，多个用空格、逗号或换行分隔"
+        />
+        <Button loading={importing} disabled={isArchived} onClick={() => void importRoster()}>
+          导入名单
+        </Button>
+      </Space.Compact>
+      {detail.rosterStudents.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-slate-500">单独加入：</span>
+          {detail.rosterStudents.map((student) => (
+            <Tag
+              key={student.studentId}
+              className="m-0"
+              closable={!isArchived && removingRosterId !== student.studentId}
+              onClose={(event) => {
+                event.preventDefault();
+                void removeRosterStudent(student.studentId);
+              }}
+            >
+              {student.displayName}（{student.username}）
+            </Tag>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-3">
+        <Typography.Text type="secondary">或按班级加入</Typography.Text>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <Select
+            mode="multiple"
+            allowClear
+            disabled={isArchived}
+            className="min-w-[320px] flex-1"
+            placeholder="选择班级，班级里的学生都可以凭短码进入"
+            value={selectedClassIds}
+            onChange={setSelectedClassIds}
+            options={allClasses.map((item) => ({
+              value: item.id,
+              label: `${item.name}（${item.memberCount} 人）`,
+            }))}
+            notFoundContent="还没有班级，请先到「班级」页创建"
+          />
+          <Button
+            loading={savingClasses}
+            disabled={isArchived}
+            onClick={() => void saveExamClasses()}
+          >
+            保存班级
+          </Button>
+        </div>
+        <Typography.Text type="secondary" className="text-xs">
+          班级成员变动即时生效；学生一旦开考，即使之后被移出班级也能继续作答并查看结果。
+        </Typography.Text>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -696,49 +798,7 @@ export function ExamEditPage() {
               </Space>
             </Space>
 
-            <div>
-              <Typography.Text type="secondary">应考名单</Typography.Text>
-              <Space.Compact className="mt-1 w-full">
-                <Input
-                  value={rosterText}
-                  disabled={isArchived}
-                  onChange={(event) => setRosterText(event.target.value)}
-                  placeholder="输入学生用户名，多个用空格、逗号或换行分隔"
-                />
-                <Button loading={importing} disabled={isArchived} onClick={() => void importRoster()}>
-                  导入名单
-                </Button>
-              </Space.Compact>
-              <div className="mt-3">
-                <Typography.Text type="secondary">或按班级加入</Typography.Text>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <Select
-                    mode="multiple"
-                    allowClear
-                    disabled={isArchived}
-                    className="min-w-[320px] flex-1"
-                    placeholder="选择班级，班级里的学生都可以凭短码进入"
-                    value={selectedClassIds}
-                    onChange={setSelectedClassIds}
-                    options={allClasses.map((item) => ({
-                      value: item.id,
-                      label: `${item.name}（${item.memberCount} 人）`,
-                    }))}
-                    notFoundContent="还没有班级，请先到「班级」页创建"
-                  />
-                  <Button
-                    loading={savingClasses}
-                    disabled={isArchived}
-                    onClick={() => void saveExamClasses()}
-                  >
-                    保存班级
-                  </Button>
-                </div>
-                <Typography.Text type="secondary" className="text-xs">
-                  班级成员变动即时生效；学生一旦开考，即使之后被移出班级也能继续作答并查看结果。
-                </Typography.Text>
-              </div>
-            </div>
+            {rosterEditor}
 
             <Table<AttemptListItem>
               rowKey="studentId"
@@ -806,6 +866,8 @@ export function ExamEditPage() {
               }
             />
           </div>
+
+          {!isReady ? rosterEditor : null}
 
           <div className="rounded border border-slate-200 p-3">
             <Checkbox
@@ -973,7 +1035,7 @@ export function ExamEditPage() {
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Input.Search
                   allowClear
-                  placeholder="搜索题干、题型或知识点"
+                  placeholder="搜索题号、所属试卷、阅读材料、题干、题型或知识点"
                   className="w-[32%] min-w-[12rem]"
                   onSearch={(value) => {
                     setPoolQuery((current) => ({
@@ -983,6 +1045,14 @@ export function ExamEditPage() {
                     }));
                   }}
                 />
+                <Checkbox
+                  checked={allPageSelected}
+                  indeterminate={somePageSelected}
+                  disabled={isReady || poolItems.length === 0}
+                  onChange={(event) => togglePoolPage(event.target.checked)}
+                >
+                  全选本页
+                </Checkbox>
                 <Select
                   allowClear
                   showSearch
@@ -1038,10 +1108,10 @@ export function ExamEditPage() {
 
               <Spin spinning={poolLoading}>
                 <div className="max-h-[46vh] space-y-2 overflow-y-auto pr-1">
-                  {(poolData?.items ?? []).length === 0 ? (
+                  {poolItems.length === 0 ? (
                     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有符合条件的题目" />
                   ) : (
-                    (poolData?.items ?? []).map((question) => {
+                    poolItems.map((question) => {
                       const selected = activeModule.questionIds.includes(question.id);
                       const poolExpanded = expandedPoolIds.has(question.id);
                       const accuracy = question.stat?.accuracy ?? null;
@@ -1065,6 +1135,9 @@ export function ExamEditPage() {
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
+                                <Tag color="geekblue" className="m-0">
+                                  {question.questionNo}
+                                </Tag>
                                 {question.questionType && (
                                   <Tag color="blue" className="m-0">
                                     {question.questionType}
@@ -1093,9 +1166,11 @@ export function ExamEditPage() {
                                   </span>
                                 </span>
                               </div>
-                              <div className="mt-1 line-clamp-2 text-sm text-slate-700">
-                                {question.stemPreview || '（无题干文本）'}
-                              </div>
+                              {!poolExpanded ? (
+                                <div className="mt-1 truncate text-sm text-slate-700">
+                                  {question.passagePreview || '（无阅读材料）'}
+                                </div>
+                              ) : null}
                               <div className="mt-1 truncate text-xs text-slate-400">
                                 {question.sourceNote ?? question.id}
                               </div>
@@ -1178,7 +1253,7 @@ export function ExamEditPage() {
                         >
                           <span className="w-6 shrink-0 text-xs text-slate-400">{index + 1}</span>
                           <span className="min-w-0 flex-1 truncate text-xs text-slate-700">
-                            {question?.stemPreview || questionId}
+                            {question ? `${question.questionNo} ${question.stemPreview}` : questionId}
                           </span>
                           <Button
                             size="small"
@@ -1239,7 +1314,7 @@ export function ExamEditPage() {
             <div className="w-[42%] shrink-0">
               <Input.Search
                 allowClear
-                placeholder="搜索试卷标题或来源"
+                placeholder="搜索题号、试卷、阅读材料、题干、题型或知识点"
                 onSearch={(value) => setBankKeyword(value)}
               />
               <Spin spinning={bankLoading}>

@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { BankStatsRow } from '../../components/BankMetrics';
 import { HtmlPreview } from '../../components/HtmlPreview';
 import { api } from '../../lib/apiClient';
+import { useAuthStore } from '../../lib/auth-store';
 import {
   QUESTION_STATUS_LABELS,
   formatDurationMs,
@@ -92,11 +93,15 @@ function SourceQuestionNode({
   question: BankQuestion;
   onNavigate: (questionId: string) => void;
 }) {
+  const canEdit = useAuthStore((state) => state.user?.role === 'ADMIN');
   const stats = question.stats;
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-slate-800">题 {question.orderIndex}</span>
+        <Tag color="geekblue" className="m-0">
+          {question.questionNo}
+        </Tag>
         {question.status !== 'ACTIVE' && (
           <Tag>{QUESTION_STATUS_LABELS[question.status as keyof typeof QUESTION_STATUS_LABELS]}</Tag>
         )}
@@ -115,7 +120,13 @@ function SourceQuestionNode({
           中位用时
           <span className="font-medium text-slate-800">{formatDurationMs(stats.medianTimeMs)}</span>
         </span>
-        <Button size="small" className="ml-auto" onClick={() => onNavigate(question.questionId)}>
+        <Button
+          size="small"
+          className="ml-auto"
+          disabled={!canEdit}
+          title={canEdit ? undefined : '仅管理员可编辑题目'}
+          onClick={() => onNavigate(question.questionId)}
+        >
           编辑
         </Button>
       </div>
@@ -303,19 +314,22 @@ export function SourceBankView() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    api
-      .listSourceBank()
-      .then((response) => {
-        if (!cancelled) setData(response);
-      })
-      .catch((error: unknown) => reportApiError(error, '加载真题卷失败'))
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const timer = window.setTimeout(() => {
+      api
+        .listSourceBank(keyword)
+        .then((response) => {
+          if (!cancelled) setData(response);
+        })
+        .catch((error: unknown) => reportApiError(error, '加载真题卷失败'))
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 250);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [keyword]);
 
   const ensureDetail = useCallback(
     (sourceExamId: string) => {
@@ -345,18 +359,9 @@ export function SourceBankView() {
   };
 
   const series = data?.series ?? [];
-  const papers = (data?.items ?? []).filter((exam) => {
-    if (selectedSeries.length > 0 && !selectedSeries.includes(exam.series ?? '未标注')) {
-      return false;
-    }
-    const trimmed = keyword.trim().toLowerCase();
-    if (trimmed === '') return true;
-    return (
-      exam.title.toLowerCase().includes(trimmed) ||
-      exam.externalId.includes(trimmed) ||
-      (exam.series ?? '').toLowerCase().includes(trimmed)
-    );
-  });
+  const papers = (data?.items ?? []).filter(
+    (exam) => selectedSeries.length === 0 || selectedSeries.includes(exam.series ?? '未标注')
+  );
 
   const seriesGroups = [...series, ...(papers.some((exam) => exam.series === null) ? ['未标注'] : [])];
 
@@ -408,7 +413,7 @@ export function SourceBankView() {
           <span className="text-sm text-slate-500">真题卷是导入的原始考号，可直接套用到系统组卷的 Module</span>
           <Input.Search
             allowClear
-            placeholder="搜索真题卷"
+            placeholder="搜索题号、真题卷标题、系列、考号或阅读材料"
             className="ml-auto w-[40%] min-w-[12rem]"
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
@@ -420,7 +425,7 @@ export function SourceBankView() {
               <Spin />
             </div>
           ) : papers.length === 0 ? (
-            <Empty description="还没有导入真题卷" />
+            <Empty description={keyword.trim() ? '没有匹配的真题卷' : '还没有导入真题卷'} />
           ) : (
             papers.map((exam) => (
               <SourceExamCard

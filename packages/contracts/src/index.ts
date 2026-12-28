@@ -5,4 +5,6 @@ export * from './attempt';
 export * from './api';
 export * from './bank';
 export * from './classes';
+export * from './dictionary';
 export * from './wrong-question';
+export * from './vocabulary';

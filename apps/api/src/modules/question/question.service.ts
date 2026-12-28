@@ -23,6 +23,7 @@ const ChoicesSchema = z.array(ChoiceSchema).length(4);
 function toRecord(row: Question): QuestionRecord {
   return {
     id: row.id,
+    questionNo: row.questionNo,
     externalId: row.externalId,
     type: row.type,
     status: row.status,
@@ -57,6 +58,7 @@ function toListItem(
 ): QuestionListItem {
   return {
     id: row.id,
+    questionNo: row.questionNo,
     externalId: row.externalId,
     status: row.status,
     skillDomain: row.skillDomain as SkillDomain,
@@ -64,6 +66,7 @@ function toListItem(
     knowledgePoint: row.knowledgePoint,
     difficulty: row.difficulty,
     sourceNote: row.sourceNote,
+    passagePreview: (row.passagePlain ?? '').slice(0, 160),
     stemPreview: row.stemPlain.slice(0, 120),
     hasPassage: row.passageHtml !== null,
     stat: row.stat
@@ -100,19 +103,70 @@ export class QuestionService {
     }
     if (query.keyword) {
       where.OR = [
+        { questionNo: { contains: query.keyword, mode: 'insensitive' } },
         { stemPlain: { contains: query.keyword, mode: 'insensitive' } },
+        { passagePlain: { contains: query.keyword, mode: 'insensitive' } },
         { questionType: { contains: query.keyword, mode: 'insensitive' } },
         { knowledgePoint: { contains: query.keyword, mode: 'insensitive' } },
         { externalId: { contains: query.keyword, mode: 'insensitive' } },
+        {
+          moduleQuestions: {
+            some: {
+              module: {
+                section: {
+                  exam: { title: { contains: query.keyword, mode: 'insensitive' } },
+                },
+              },
+            },
+          },
+        },
+        {
+          sourceModule: {
+            sourceExam: { title: { contains: query.keyword, mode: 'insensitive' } },
+          },
+        },
       ];
     }
 
+    const sortBy = query.sortBy ?? 'createdAt';
+    const sortOrder = query.sortOrder ?? 'desc';
+    if (sortBy === 'accuracy') {
+      const rows = await this.prisma.client.question.findMany({
+        where,
+        include: { stat: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      const direction = sortOrder === 'asc' ? 1 : -1;
+      const fallback = (
+        left: (typeof rows)[number],
+        right: (typeof rows)[number]
+      ): number =>
+        right.createdAt.getTime() - left.createdAt.getTime() || right.id.localeCompare(left.id);
+      const sorted = [...rows].sort((left, right) => {
+        const leftAccuracy = questionStatAccuracy(left.stat);
+        const rightAccuracy = questionStatAccuracy(right.stat);
+        if (leftAccuracy === null && rightAccuracy === null) return fallback(left, right);
+        if (leftAccuracy === null) return 1;
+        if (rightAccuracy === null) return -1;
+        const diff = (leftAccuracy - rightAccuracy) * direction;
+        return diff === 0 ? fallback(left, right) : diff;
+      });
+      const start = (query.page - 1) * query.pageSize;
+      return {
+        items: sorted.slice(start, start + query.pageSize).map(toListItem),
+        total: sorted.length,
+        page: query.page,
+        pageSize: query.pageSize,
+      };
+    }
+
+    const orderDirection = sortOrder === 'asc' ? 'asc' : 'desc';
     const [total, rows] = await this.prisma.client.$transaction([
       this.prisma.client.question.count({ where }),
       this.prisma.client.question.findMany({
         where,
         include: { stat: true },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ createdAt: orderDirection }, { id: orderDirection }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

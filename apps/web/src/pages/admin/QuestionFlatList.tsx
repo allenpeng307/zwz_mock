@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QuestionInlineDetail } from '../../components/QuestionInlineDetail';
 import { api } from '../../lib/apiClient';
+import { useAuthStore } from '../../lib/auth-store';
 import {
   QUESTION_STATUS_COLORS,
   QUESTION_STATUS_LABELS,
@@ -22,10 +23,17 @@ import { useTaxonomy } from '../../lib/use-taxonomy';
 
 const DEFAULT_QUERY: QuestionListQuery = { page: 1, pageSize: 20 };
 
+const SORT_OPTIONS = [
+  { value: 'createdAt:desc', label: '最新录入' },
+  { value: 'accuracy:desc', label: '正确率从高到低' },
+  { value: 'accuracy:asc', label: '正确率从低到高' },
+] as const;
+
 // 「按题目」平铺视图：与按试卷视图共用题库数据，便于直接管理单题
 export function QuestionFlatList() {
   const navigate = useNavigate();
   const taxonomy = useTaxonomy();
+  const canEdit = useAuthStore((state) => state.user?.role === 'ADMIN');
   const [query, setQuery] = useState<QuestionListQuery>(DEFAULT_QUERY);
   const [keywordInput, setKeywordInput] = useState('');
   const [data, setData] = useState<QuestionListResponse | null>(null);
@@ -57,6 +65,8 @@ export function QuestionFlatList() {
   };
 
   const items = data?.items ?? [];
+  const sortValue =
+    query.sortBy === 'accuracy' ? `accuracy:${query.sortOrder ?? 'desc'}` : 'createdAt:desc';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -92,10 +102,22 @@ export function QuestionFlatList() {
           options={taxonomy.knowledgePoints.map((point) => ({ value: point, label: point }))}
           onChange={(knowledgePoint) => setQuery((prev) => ({ ...prev, knowledgePoint, page: 1 }))}
         />
+        <Select
+          style={{ width: 190 }}
+          value={sortValue}
+          options={SORT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+          onChange={(value) => {
+            const [sortBy, sortOrder] = value.split(':') as [
+              NonNullable<QuestionListQuery['sortBy']>,
+              NonNullable<QuestionListQuery['sortOrder']>,
+            ];
+            setQuery((prev) => ({ ...prev, sortBy, sortOrder, page: 1 }));
+          }}
+        />
         <Input.Search
           allowClear
-          placeholder="按题干、题型或知识点搜索"
-          style={{ width: 280 }}
+          placeholder="搜索题号、所属试卷、阅读材料、题干、题型或知识点"
+          style={{ width: 320 }}
           value={keywordInput}
           onChange={(event) => setKeywordInput(event.target.value)}
           onSearch={(value) =>
@@ -127,6 +149,9 @@ export function QuestionFlatList() {
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
+                        <Tag color="geekblue" className="m-0">
+                          {item.questionNo}
+                        </Tag>
                         {item.questionType && (
                           <Tag color="blue" className="m-0">
                             {item.questionType}
@@ -155,15 +180,22 @@ export function QuestionFlatList() {
                           </span>
                         </span>
                       </div>
-                      <div className="mt-1 line-clamp-2 break-words text-sm text-slate-700">
-                        {item.stemPreview || '（无题干文本）'}
-                      </div>
+                      {!isExpanded ? (
+                        <div className="mt-1 truncate text-sm text-slate-700">
+                          {item.passagePreview || '（无阅读材料）'}
+                        </div>
+                      ) : null}
                       <div className="mt-1 truncate text-xs text-slate-400">
                         {item.sourceNote ?? item.id}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <Button size="small" onClick={() => navigate(`/admin/questions/${item.id}`)}>
+                      <Button
+                        size="small"
+                        disabled={!canEdit}
+                        title={canEdit ? undefined : '仅管理员可编辑题目'}
+                        onClick={() => navigate(`/admin/questions/${item.id}`)}
+                      >
                         编辑
                       </Button>
                       <Button

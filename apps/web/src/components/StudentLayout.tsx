@@ -9,6 +9,7 @@ import './student-home.css';
 const STUDENT_NAV_ITEMS = [
   { to: '/student', label: '做题首页', exact: true },
   { to: '/student/wrong-questions', label: '错题本', exact: false },
+  { to: '/student/vocabulary', label: '单词本', exact: false },
 ] as const;
 
 export function StudentLayout() {
@@ -21,7 +22,8 @@ export function StudentLayout() {
   const isExamPage =
     /^\/student\/attempts\/[^/]+(\/report)?$/.test(location.pathname) ||
     /^\/student\/wrong-questions\/[^/]+\/[^/]+$/.test(location.pathname);
-  const isWidePage = location.pathname === '/student/wrong-questions';
+  const isWidePage =
+    location.pathname === '/student/wrong-questions' || location.pathname === '/student/vocabulary';
 
   return (
     <Layout

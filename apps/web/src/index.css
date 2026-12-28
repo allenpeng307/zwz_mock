@@ -169,6 +169,15 @@ body {
   color: #ffffff;
 }
 
+/* 复盘页面左侧题目清单的对错图标 */
+.review-result-icon--correct {
+  color: #16a34a;
+}
+
+.review-result-icon--wrong {
+  color: #dc2626;
+}
+
 .wrong-analysis-editor p {
   margin: 0 0 0.6em;
 }

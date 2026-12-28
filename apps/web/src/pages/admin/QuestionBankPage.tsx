@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { BankStatsRow } from '../../components/BankMetrics';
 import { HtmlPreview } from '../../components/HtmlPreview';
 import { api } from '../../lib/apiClient';
+import { useAuthStore } from '../../lib/auth-store';
 import {
   EXAM_STATUS_LABELS,
   QUESTION_STATUS_LABELS,
@@ -161,11 +162,15 @@ function QuestionNode({
   question: BankQuestion;
   onNavigate: (questionId: string) => void;
 }) {
+  const canEdit = useAuthStore((state) => state.user?.role === 'ADMIN');
   const stats = question.stats;
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-slate-800">题目 {question.orderIndex}</span>
+        <Tag color="geekblue" className="m-0">
+          {question.questionNo}
+        </Tag>
         {question.status !== 'ACTIVE' && (
           <Tag>{QUESTION_STATUS_LABELS[question.status as keyof typeof QUESTION_STATUS_LABELS]}</Tag>
         )}
@@ -189,6 +194,8 @@ function QuestionNode({
         <Button
           size="small"
           className="ml-auto"
+          disabled={!canEdit}
+          title={canEdit ? undefined : '仅管理员可编辑题目'}
           onClick={() => onNavigate(question.questionId)}
         >
           编辑
@@ -621,7 +628,7 @@ function BankPaperView() {
           <div className="ml-auto flex items-center gap-2">
             <Input.Search
               allowClear
-              placeholder="搜索试卷、题干、题型或知识点"
+              placeholder="搜索题号、试卷、阅读材料、题干、题型或知识点"
               className="w-[40%] min-w-[10rem]"
               value={keywordInput}
               onChange={(event) => setKeywordInput(event.target.value)}
@@ -699,6 +706,7 @@ function BankPaperView() {
 
 export function QuestionBankPage() {
   const navigate = useNavigate();
+  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
   const [tab, setTab] = useState<'source' | 'papers' | 'questions'>('source');
 
   const tabClass = (active: boolean) =>
@@ -725,7 +733,12 @@ export function QuestionBankPage() {
           </button>
         </div>
         {tab !== 'questions' && (
-          <Button className="ml-auto" onClick={() => navigate('/admin/questions/new')}>
+          <Button
+            className="ml-auto"
+            disabled={!isAdmin}
+            title={isAdmin ? undefined : '仅管理员可新建题目'}
+            onClick={() => navigate('/admin/questions/new')}
+          >
             新建题目
           </Button>
         )}

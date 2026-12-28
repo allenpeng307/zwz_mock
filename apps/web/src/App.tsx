@@ -42,6 +42,11 @@ const WrongQuestionAnalysisPage = lazy(() =>
     default: module.WrongQuestionAnalysisPage,
   }))
 );
+const VocabularyBookPage = lazy(() =>
+  import('./pages/student/VocabularyBookPage').then((module) => ({
+    default: module.VocabularyBookPage,
+  }))
+);
 const AttemptReviewPage = lazy(() =>
   import('./pages/admin/AttemptReviewPage').then((module) => ({ default: module.AttemptReviewPage }))
 );
@@ -100,6 +105,7 @@ export default function App() {
             path="wrong-questions/:attemptId/:questionId"
             element={<WrongQuestionAnalysisPage />}
           />
+          <Route path="vocabulary" element={<VocabularyBookPage />} />
         </Route>
         <Route
           path="/admin"
@@ -129,7 +135,14 @@ export default function App() {
             }
           />
           <Route path="questions" element={<QuestionBankPage />} />
-          <Route path="questions/:id" element={<QuestionEditPage />} />
+          <Route
+            path="questions/:id"
+            element={
+              <RequireRole roles={['ADMIN']} fallbackPath="/admin/questions">
+                <QuestionEditPage />
+              </RequireRole>
+            }
+          />
           <Route path="exams" element={<ExamListPage />} />
           <Route path="exams/:id" element={<ExamEditPage />} />
           <Route path="students" element={<StudentManagePage />} />

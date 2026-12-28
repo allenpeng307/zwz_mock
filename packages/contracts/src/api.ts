@@ -143,6 +143,8 @@ export const QuestionListQuerySchema = z.strictObject({
   knowledgePoint: z.string().max(160).optional(),
   difficulty: z.coerce.number().int().min(1).max(5).optional(),
   keyword: z.string().max(120).optional(),
+  sortBy: z.enum(['createdAt', 'accuracy']).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   // 逗号分隔的题目 id，组卷页用来补齐已选题目的展示信息
   ids: z.string().max(4000).optional(),
   page: z.coerce.number().int().min(1).default(1),

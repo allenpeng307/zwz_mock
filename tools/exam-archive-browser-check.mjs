@@ -162,6 +162,10 @@ async function main() {
     method: 'POST',
     body: { username: 'teacher', password: 'demo1234' },
   });
+  const admin = await api('/auth/login', {
+    method: 'POST',
+    body: { username: 'admin', password: 'demo1234' },
+  });
   const student = await api('/auth/login', {
     method: 'POST',
     body: { username: 'stu01', password: 'demo1234' },
@@ -178,7 +182,7 @@ async function main() {
 
   const question = await api('/questions', {
     method: 'POST',
-    token: teacher.accessToken,
+    token: admin.accessToken,
     body: {
       type: 'SINGLE_CHOICE',
       status: 'ACTIVE',

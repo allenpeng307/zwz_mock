@@ -15,7 +15,9 @@ const EXAM_TREE_INCLUDE = {
       },
     },
   },
-  roster: { select: { studentId: true } },
+  roster: {
+    include: { student: { select: { username: true, displayName: true } } },
+  },
   classLinks: {
     include: {
       classGroup: {
@@ -114,6 +116,13 @@ function toDetail(exam: ExamWithTree, draft: ExamDraft, issues: ExamIssue[]): Ex
     archivedAt: exam.archivedAt?.toISOString() ?? null,
     draft,
     issues,
+    rosterStudents: exam.roster
+      .map((entry) => ({
+        studentId: entry.studentId,
+        username: entry.student.username,
+        displayName: entry.student.displayName,
+      }))
+      .sort((left, right) => left.username.localeCompare(right.username)),
     classes: exam.classLinks
       .map((link) => ({
         id: link.classGroup.id,
@@ -392,6 +401,23 @@ export class ExamService {
       skipped: students.length - created.count,
       notFound,
     };
+  }
+
+  async removeRosterStudent(id: string, studentId: string): Promise<ExamDetail> {
+    const exam = await this.findTree(id);
+    if (exam.archivedAt !== null) {
+      throw new ApiException('EXAM_ARCHIVED', '套题已归档，恢复后才能移出应考学生', 409);
+    }
+    const existing = await this.prisma.client.examRoster.findUnique({
+      where: { examId_studentId: { examId: id, studentId } },
+    });
+    if (!existing) {
+      throw new ApiException('NOT_FOUND', '该学生不在单独加入的应考名单中', 404);
+    }
+    await this.prisma.client.examRoster.delete({
+      where: { examId_studentId: { examId: id, studentId } },
+    });
+    return this.detail(id);
   }
 
   async listAttempts(id: string): Promise<AttemptListResponse> {

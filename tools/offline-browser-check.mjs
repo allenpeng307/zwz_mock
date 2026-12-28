@@ -53,13 +53,13 @@ function login(username) {
   return api('/auth/login', { method: 'POST', body: { username, password: 'demo1234' } });
 }
 
-async function createFixture(teacherToken) {
+async function createFixture(teacherToken, adminToken) {
   const correct = ['A', 'B', 'C', 'D'];
   const questionIds = [];
   for (let index = 0; index < 4; index += 1) {
     const created = await api('/questions', {
       method: 'POST',
-      token: teacherToken,
+      token: adminToken,
       body: {
         type: 'SINGLE_CHOICE',
         status: 'ACTIVE',
@@ -210,8 +210,9 @@ async function openDebugTarget() {
 
 async function main() {
   const teacher = await login('teacher');
+  const admin = await login('admin');
   const student = await login('stu01');
-  const fixture = await createFixture(teacher.accessToken);
+  const fixture = await createFixture(teacher.accessToken, admin.accessToken);
   const joinResult = await api('/student/join', {
     method: 'POST',
     token: student.accessToken,

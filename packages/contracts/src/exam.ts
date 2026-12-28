@@ -56,6 +56,14 @@ export const ExamSummarySchema = z.strictObject({
 });
 export type ExamSummary = z.infer<typeof ExamSummarySchema>;
 
+// 应考名单里单独加入的学生（不含挂靠班级的成员）
+export const ExamRosterStudentSchema = z.strictObject({
+  studentId: z.string(),
+  username: z.string(),
+  displayName: z.string(),
+});
+export type ExamRosterStudent = z.infer<typeof ExamRosterStudentSchema>;
+
 export const ExamDetailSchema = z.strictObject({
   id: z.string(),
   title: z.string(),
@@ -73,6 +81,7 @@ export const ExamDetailSchema = z.strictObject({
   archivedAt: z.string().nullable(),
   draft: ExamDraftSchema,
   issues: z.array(ExamIssueSchema),
+  rosterStudents: z.array(ExamRosterStudentSchema),
   classes: z.array(ExamClassRefSchema),
   createdAt: z.string(),
   updatedAt: z.string(),

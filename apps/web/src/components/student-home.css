@@ -267,12 +267,12 @@
 }
 
 .student-home .wrong-question-analyze-btn.ant-btn {
-  width: 132px;
-  height: 96px;
+  width: 108px;
+  height: 48px;
   align-self: flex-start;
-  padding: 16px 18px;
+  padding: 0 12px;
   border: 1px solid rgb(255 255 255 / 0.58);
-  border-radius: 18px;
+  border-radius: 12px;
   background:
     linear-gradient(145deg, rgb(255 255 255 / 0.28) 0%, rgb(255 255 255 / 0.04) 42%, rgb(255 255 255 / 0) 100%),
     linear-gradient(145deg, rgb(31 78 216 / 0.94) 0%, rgb(63 115 247 / 0.9) 55%, rgb(109 154 255 / 0.84) 100%);
@@ -283,11 +283,11 @@
   -webkit-backdrop-filter: blur(16px) saturate(165%);
   backdrop-filter: blur(16px) saturate(165%);
   color: #ffffff;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.03em;
-  line-height: 1.45;
-  white-space: normal;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .student-home .wrong-question-analyze-btn.ant-btn:hover {

@@ -113,7 +113,10 @@ function WrongQuestionCard({
             <Tag className="m-0 !text-[15px] font-semibold">{item.examTitle}</Tag>
             <ExamCodeTag code={item.examCode} className="m-0" />
             <Tag className="m-0">{item.moduleTitle}</Tag>
-            <Tag className="m-0">题号 {item.orderIndex}</Tag>
+            <Tag className="m-0">试卷第 {item.orderIndex} 题</Tag>
+            <Tag color="geekblue" className="m-0">
+              题号 {item.questionNo}
+            </Tag>
             {item.questionType ? (
               <Tag color="blue" className="m-0">
                 {item.questionType}
@@ -328,7 +331,7 @@ export function WrongQuestionListPage() {
           />
           <Input.Search
             allowClear
-            placeholder="搜索套卷、题干、题型或知识点"
+            placeholder="搜索题号、套卷、题干、题型或知识点"
             style={{ width: 260 }}
             value={keywordInput}
             onChange={(event) => setKeywordInput(event.target.value)}

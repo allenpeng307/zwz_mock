@@ -73,6 +73,9 @@ delete from "Question" where "sourceNote" = 'M4 acceptance run';
 $teacherLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'teacher'; password = 'demo1234' }
 Assert-Equal 'teacher login' 201 $teacherLogin.Status
 $teacherToken = ($teacherLogin.Content | ConvertFrom-Json).accessToken
+$adminLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'admin'; password = 'demo1234' }
+Assert-Equal 'admin login' 201 $adminLogin.Status
+$adminToken = ($adminLogin.Content | ConvertFrom-Json).accessToken
 $teacherPayload = Get-JwtPayload $teacherToken
 Assert-Equal 'session ttl is one hour' 3600 (([int64]$teacherPayload.exp) - ([int64]$teacherPayload.iat))
 $renewMe = Invoke-Api -Method GET -Path '/auth/me' -Token $teacherToken
@@ -115,7 +118,7 @@ for ($index = 0; $index -lt $questionSpecs.Count; $index++) {
         skillDomain     = $spec.domain
         sourceNote      = 'M4 acceptance run'
     }
-    $created = Invoke-Api -Method POST -Path '/questions' -Body $body -Token $teacherToken
+    $created = Invoke-Api -Method POST -Path '/questions' -Body $body -Token $adminToken
     Assert-Equal "create question $($index + 1)" 201 $created.Status
     $questionIds += ($created.Content | ConvertFrom-Json).id
 }

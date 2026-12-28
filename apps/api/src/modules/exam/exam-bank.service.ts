@@ -13,6 +13,7 @@ import type {
   ChoiceKey,
   SkillDomain,
   SourceBankListResponse,
+  SourceBankQuery,
   SourceExamDetail,
   SourceModuleDetail,
   SourceModuleSummary,
@@ -33,6 +34,7 @@ import {
 // 两个题库视图共用同一份题目字段，真题题目额外带原始题号与外部统计
 const QUESTION_BANK_SELECT = {
   id: true,
+  questionNo: true,
   status: true,
   passageHtml: true,
   passagePlain: true,
@@ -192,7 +194,9 @@ export class ExamBankService {
         const titleMatch = exam.title.toLowerCase().includes(keyword);
         const stemMatch = entries.some(
           (entry) =>
+            entry.question.questionNo.toLowerCase().includes(keyword) ||
             entry.question.stemPlain.toLowerCase().includes(keyword) ||
+            (entry.question.passagePlain ?? '').toLowerCase().includes(keyword) ||
             (entry.question.questionType ?? '').toLowerCase().includes(keyword) ||
             (entry.question.knowledgePoint ?? '').toLowerCase().includes(keyword)
         );
@@ -234,14 +238,45 @@ export class ExamBankService {
   }
 
   /** 真题卷列表：来源系列树 + 每卷的真题 module 与外部统计。 */
-  async sourceList(): Promise<SourceBankListResponse> {
-    const exams = await this.prisma.client.sourceExam.findMany({
-      include: SOURCE_BANK_INCLUDE,
-      orderBy: [{ series: 'asc' }, { title: 'asc' }],
-    });
+  async sourceList(query: SourceBankQuery = {}): Promise<SourceBankListResponse> {
+    const keyword = query.keyword?.trim() ?? '';
+    const [seriesRows, exams] = await Promise.all([
+      this.prisma.client.sourceExam.findMany({
+        select: { series: true },
+        distinct: ['series'],
+      }),
+      this.prisma.client.sourceExam.findMany({
+        where:
+          keyword === ''
+            ? {}
+            : {
+                OR: [
+                  { title: { contains: keyword, mode: 'insensitive' } },
+                  { externalId: { contains: keyword, mode: 'insensitive' } },
+                  { series: { contains: keyword, mode: 'insensitive' } },
+                  {
+                    modules: {
+                      some: {
+                        questions: {
+                          some: {
+                            OR: [
+                              { questionNo: { contains: keyword, mode: 'insensitive' } },
+                              { passagePlain: { contains: keyword, mode: 'insensitive' } },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+        include: SOURCE_BANK_INCLUDE,
+        orderBy: [{ series: 'asc' }, { title: 'asc' }],
+      }),
+    ]);
     const series = [
       ...new Set(
-        exams.map((exam) => exam.series).filter((value): value is string => value !== null)
+        seriesRows.map((exam) => exam.series).filter((value): value is string => value !== null)
       ),
     ].sort((left, right) => left.localeCompare(right, 'zh-CN'));
 
@@ -358,6 +393,7 @@ export class ExamBankService {
 
     return {
       questionId: question.id,
+      questionNo: question.questionNo,
       orderIndex,
       sourceOrder: question.sourceOrder,
       status: question.status,

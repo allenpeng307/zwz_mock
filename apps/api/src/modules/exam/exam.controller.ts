@@ -1,6 +1,7 @@
 import { Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import {
   BankQuerySchema,
+  SourceBankQuerySchema,
   CreateExamRequestSchema,
   RosterImportRequestSchema,
   SaveExamRequestSchema,
@@ -18,6 +19,7 @@ import {
   type SaveExamRequest,
   type SetExamClassesRequest,
   type SourceBankListResponse,
+  type SourceBankQuery,
   type SourceExamDetail,
   type UpdateExamReportSettingsRequest,
 } from '@satmock/contracts';
@@ -50,8 +52,8 @@ export class ExamController {
 
   // 真题卷与系统组卷并列，同属题库，但来源是导入的原始考号
   @Get('bank/source')
-  sourceBank(): Promise<SourceBankListResponse> {
-    return this.examBankService.sourceList();
+  sourceBank(@ZodQuery(SourceBankQuerySchema) query: SourceBankQuery): Promise<SourceBankListResponse> {
+    return this.examBankService.sourceList(query);
   }
 
   @Get('bank/source/:id')
@@ -106,6 +108,14 @@ export class ExamController {
     @ZodBody(RosterImportRequestSchema) dto: RosterImportRequest
   ): Promise<RosterImportResult> {
     return this.examService.importRoster(id, dto.usernames);
+  }
+
+  @Delete(':id/roster/:studentId')
+  removeRosterStudent(
+    @Param('id') id: string,
+    @Param('studentId') studentId: string
+  ): Promise<ExamDetail> {
+    return this.examService.removeRosterStudent(id, studentId);
   }
 
   @Put(':id/classes')

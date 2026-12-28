@@ -62,6 +62,7 @@ export function QuestionEditPage() {
   const [form] = Form.useForm<QuestionFormValues>();
   const [preview, setPreview] = useState<QuestionFormValues>(EMPTY_VALUES);
   const [loading, setLoading] = useState(!isCreate);
+  const [questionNo, setQuestionNo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -92,6 +93,7 @@ export function QuestionEditPage() {
         };
         form.setFieldsValue(values);
         setPreview(values);
+        setQuestionNo(record.questionNo);
       })
       .catch((error: unknown) => {
         reportApiError(error, '加载题目失败');
@@ -149,7 +151,7 @@ export function QuestionEditPage() {
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <Card
-        title={isCreate ? '新建题目' : '编辑题目'}
+        title={isCreate ? '新建题目' : `编辑题目 ${questionNo ?? ''}`}
         extra={
           <Space>
             <Button onClick={() => navigate('/admin/questions')}>返回</Button>
