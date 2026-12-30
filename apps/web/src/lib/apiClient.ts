@@ -13,6 +13,7 @@ import {
   DeleteClassResponseSchema,
   DeleteExamResponseSchema,
   DeleteTeacherResponseSchema,
+  DictionaryLookupResponseSchema,
   EventsAckSchema,
   ExamDetailSchema,
   ExamEntryPreviewSchema,
@@ -28,6 +29,8 @@ import {
   QuestionTaxonomyResponseSchema,
   RemoveClassMemberResponseSchema,
   RosterImportResultSchema,
+  SaveRosterVocabularyEntryResponseSchema,
+  SaveWrongPracticeProgressResponseSchema,
   SaveWrongQuestionAnalysisRequestSchema,
   SourceBankListResponseSchema,
   SourceExamDetailSchema,
@@ -37,6 +40,10 @@ import {
   TeacherListResponseSchema,
   TeacherSchema,
   UpdateTeacherRequestSchema,
+  VocabularyEntryListResponseSchema,
+  VocabularyEntrySchema,
+  WrongPracticeResultSchema,
+  WrongPracticeSessionSchema,
   WrongQuestionAnalysisSchema,
   WrongQuestionListResponseSchema,
   type AdminOverview,
@@ -72,7 +79,12 @@ import {
   type UpdateExamReportSettingsRequest,
   type UpdateStudentRequest,
   type CreateStudentRequest,
+  type SaveRosterVocabularyEntryRequest,
+  type SaveVocabularyEntryRequest,
+  type SaveWrongPracticeProgressRequest,
   type SaveWrongQuestionAnalysisRequest,
+  type SubmitWrongPracticeRequest,
+  type VocabularyEntryListQuery,
   type WrongQuestionListQuery,
 } from '@satmock/contracts';
 import type { z } from 'zod';
@@ -165,6 +177,30 @@ export const api = {
   updateQuestionStatus: (id: string, status: QuestionStatus) =>
     request(`/questions/${id}/status`, { method: 'PATCH', body: { status }, schema: QuestionSchema }),
 
+  lookupDictionary: (word: string) =>
+    request(`/dictionary${toQueryString({ word })}`, {
+      schema: DictionaryLookupResponseSchema,
+    }),
+
+  listVocabularyEntries: (query: VocabularyEntryListQuery) =>
+    request(`/vocabulary-entries${toQueryString({ ...query })}`, {
+      schema: VocabularyEntryListResponseSchema,
+    }),
+
+  saveVocabularyEntry: (dto: SaveVocabularyEntryRequest) =>
+    request('/vocabulary-entries', {
+      method: 'POST',
+      body: dto,
+      schema: VocabularyEntrySchema,
+    }),
+
+  saveRosterVocabularyEntry: (dto: SaveRosterVocabularyEntryRequest) =>
+    request('/vocabulary-entries/roster', {
+      method: 'POST',
+      body: dto,
+      schema: SaveRosterVocabularyEntryResponseSchema,
+    }),
+
   listExams: (archived = false, keyword = '') =>
     request(
       `/exams${toQueryString({ archived: archived ? 1 : undefined, keyword: keyword || undefined })}`,
@@ -176,8 +212,10 @@ export const api = {
 
   getBankDetail: (id: string) => request(`/exams/${id}/bank`, { schema: BankExamDetailSchema }),
 
-  listSourceBank: () =>
-    request('/exams/bank/source', { schema: SourceBankListResponseSchema }),
+  listSourceBank: (keyword?: string) =>
+    request(`/exams/bank/source${toQueryString({ keyword: keyword?.trim() || undefined })}`, {
+      schema: SourceBankListResponseSchema,
+    }),
 
   getSourceBankDetail: (id: string) =>
     request(`/exams/bank/source/${id}`, { schema: SourceExamDetailSchema }),
@@ -212,6 +250,12 @@ export const api = {
       method: 'POST',
       body: { usernames },
       schema: RosterImportResultSchema,
+    }),
+
+  removeRosterStudent: (id: string, studentId: string): Promise<ExamDetail> =>
+    request(`/exams/${id}/roster/${studentId}`, {
+      method: 'DELETE',
+      schema: ExamDetailSchema,
     }),
 
   listExamAttempts: (id: string) =>
@@ -307,6 +351,40 @@ export const api = {
       method: 'PUT',
       body: dto,
       schema: WrongQuestionAnalysisSchema,
+    }),
+
+  startWrongPractice: (sourceAttemptId: string) =>
+    request('/wrong-question-practices', {
+      method: 'POST',
+      body: { sourceAttemptId },
+      schema: WrongPracticeSessionSchema,
+    }),
+
+  getWrongPractice: (practiceId: string) =>
+    request(`/wrong-question-practices/${practiceId}`, {
+      schema: WrongPracticeSessionSchema,
+    }),
+
+  saveWrongPracticeProgress: (
+    practiceId: string,
+    dto: SaveWrongPracticeProgressRequest
+  ) =>
+    request(`/wrong-question-practices/${practiceId}/progress`, {
+      method: 'PUT',
+      body: dto,
+      schema: SaveWrongPracticeProgressResponseSchema,
+    }),
+
+  submitWrongPractice: (practiceId: string, dto: SubmitWrongPracticeRequest) =>
+    request(`/wrong-question-practices/${practiceId}/submit`, {
+      method: 'POST',
+      body: dto,
+      schema: WrongPracticeResultSchema,
+    }),
+
+  getWrongPracticeResult: (practiceId: string) =>
+    request(`/wrong-question-practices/${practiceId}/result`, {
+      schema: WrongPracticeResultSchema,
     }),
 
   previewExam: (code: string) =>

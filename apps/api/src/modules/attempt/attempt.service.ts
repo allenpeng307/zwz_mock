@@ -47,6 +47,7 @@ import {
   type FlatSnapshotQuestion,
   type StoredAnswer,
 } from './attempt-report';
+import { wrongQuestionIdsOf } from './wrong-question-utils';
 
 const ModuleStateSchema = z.enum(MODULE_STATES);
 const ChoiceKeySchema = z.enum(CHOICE_KEYS);
@@ -113,38 +114,125 @@ export class AttemptService {
           select: { id: true, title: true, code: true, reportPublishedAt: true, showResult: true },
         },
         moduleStates: { select: { status: true } },
-        answers: { select: { choiceKey: true } },
+        answers: { select: { questionId: true, choiceKey: true } },
       },
       orderBy: { startedAt: 'desc' },
     });
 
-    const items: MyAttempt[] = attempts.map((attempt) => {
+    const prepared = attempts.map((attempt) => {
       const snapshot = AttemptSnapshotSchema.parse(attempt.snapshot);
       const modules = snapshot.sections.flatMap((section) => section.modules);
       const reportAvailable =
         attempt.status === 'SUBMITTED' &&
         attempt.exam.reportPublishedAt !== null &&
         attempt.exam.showResult;
-
-      return {
-        attemptId: attempt.id,
-        examId: attempt.exam.id,
-        examTitle: attempt.exam.title,
-        examCode: attempt.exam.code,
-        status: attempt.status,
-        startedAt: attempt.startedAt.toISOString(),
-        lastProgressAt: attempt.lastProgressAt?.toISOString() ?? null,
-        submittedAt: attempt.submittedAt?.toISOString() ?? null,
-        moduleTotal: modules.length,
-        moduleDone: attempt.moduleStates.filter((state) => state.status === 'SUBMITTED').length,
-        answeredCount: attempt.answers.filter((answer) => answer.choiceKey !== null).length,
-        questionTotal: Object.keys(snapshot.questions).length,
-        // 报告未发布时不下发分数，避免学生从接口里提前看到成绩
-        rawScore: reportAvailable ? attempt.rawScore : null,
-        maxScore: reportAvailable ? attempt.maxScore : null,
-        reportAvailable,
-      };
+      const answerByQuestion = new Map(
+        attempt.answers.map((answer) => [answer.questionId, answer.choiceKey])
+      );
+      const wrongIds =
+        attempt.status === 'SUBMITTED'
+          ? wrongQuestionIdsOf(snapshot, answerByQuestion)
+          : [];
+      return { attempt, snapshot, modules, reportAvailable, wrongIds };
     });
+
+    const wrongAttemptIds = prepared
+      .filter((entry) => entry.wrongIds.length > 0)
+      .map((entry) => entry.attempt.id);
+    const attemptIds = attempts.map((attempt) => attempt.id);
+    const [notes, practices] = await Promise.all([
+      wrongAttemptIds.length > 0
+        ? this.prisma.client.wrongQuestionNote.findMany({
+            where: { attemptId: { in: wrongAttemptIds } },
+            select: { attemptId: true, questionId: true, contentHtml: true },
+          })
+        : Promise.resolve([]),
+      attemptIds.length > 0
+        ? this.prisma.client.wrongQuestionPractice.findMany({
+            where: { studentId, sourceAttemptId: { in: attemptIds } },
+            orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+            select: {
+              id: true,
+              sourceAttemptId: true,
+              status: true,
+              questionCount: true,
+              correctCount: true,
+              startedAt: true,
+              submittedAt: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+    const analyzedKeys = new Set(
+      notes
+        .filter((note) => toPlainText(note.contentHtml).length > 0)
+        .map((note) => `${note.attemptId}:${note.questionId}`)
+    );
+    const latestPracticeByAttempt = new Map<
+      string,
+      (typeof practices)[number]
+    >();
+    for (const practice of practices) {
+      if (!latestPracticeByAttempt.has(practice.sourceAttemptId)) {
+        latestPracticeByAttempt.set(practice.sourceAttemptId, practice);
+      }
+    }
+
+    const items: MyAttempt[] = prepared.map(
+      ({ attempt, snapshot, modules, reportAvailable, wrongIds }) => {
+        const analyzedCount = wrongIds.filter((questionId) =>
+          analyzedKeys.has(`${attempt.id}:${questionId}`)
+        ).length;
+        const canRedoWrongQuestions =
+          reportAvailable &&
+          wrongIds.length > 0 &&
+          analyzedCount === wrongIds.length;
+        const redoBlockedReason = !reportAvailable
+          ? null
+          : wrongIds.length === 0
+            ? '本次套卷没有错题'
+            : analyzedCount < wrongIds.length
+              ? `还有 ${wrongIds.length - analyzedCount} 道错题尚未完成错题分析`
+              : null;
+        const latestPractice = latestPracticeByAttempt.get(attempt.id);
+        const reviewed = attempt.status === 'SUBMITTED' && analyzedCount === wrongIds.length;
+        const attemptStatus =
+          attempt.status === 'SUBMITTED' ? (reviewed ? 'REVIEWED' : 'SUBMITTED') : attempt.status;
+
+        return {
+          attemptId: attempt.id,
+          examId: attempt.exam.id,
+          examTitle: attempt.exam.title,
+          examCode: attempt.exam.code,
+          status: attemptStatus,
+          startedAt: attempt.startedAt.toISOString(),
+          lastProgressAt: attempt.lastProgressAt?.toISOString() ?? null,
+          submittedAt: attempt.submittedAt?.toISOString() ?? null,
+          moduleTotal: modules.length,
+          moduleDone: attempt.moduleStates.filter((state) => state.status === 'SUBMITTED').length,
+          answeredCount: attempt.answers.filter((answer) => answer.choiceKey !== null).length,
+          questionTotal: Object.keys(snapshot.questions).length,
+          // 报告未发布时不下发分数，避免学生从接口里提前看到成绩
+          rawScore: reportAvailable ? attempt.rawScore : null,
+          maxScore: reportAvailable ? attempt.maxScore : null,
+          reportAvailable,
+          wrongQuestionCount: wrongIds.length,
+          analyzedWrongQuestionCount: analyzedCount,
+          canRedoWrongQuestions,
+          redoBlockedReason,
+          latestPractice: latestPractice
+            ? {
+                practiceId: latestPractice.id,
+                status: latestPractice.status,
+                questionCount: latestPractice.questionCount,
+                correctCount: latestPractice.correctCount,
+                startedAt: latestPractice.startedAt.toISOString(),
+                submittedAt: latestPractice.submittedAt?.toISOString() ?? null,
+              }
+            : null,
+        };
+      }
+    );
 
     // 进行中的答卷排在最前，其余按交卷时间倒序，学生一进首页就能接着做
     const rank = (status: MyAttempt['status']) => (status === 'IN_PROGRESS' ? 0 : 1);

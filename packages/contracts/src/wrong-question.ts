@@ -8,6 +8,7 @@ const IsoTimeSchema = z.string();
 export const WrongQuestionListItemSchema = z.strictObject({
   attemptId: z.string(),
   questionId: z.string(),
+  questionNo: z.string(),
   examId: z.string(),
   examTitle: z.string(),
   examCode: z.string().nullable(),

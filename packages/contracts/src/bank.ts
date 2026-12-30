@@ -39,6 +39,7 @@ export type BankModuleRefStats = z.infer<typeof BankModuleRefStatsSchema>;
 
 export const BankQuestionSchema = z.strictObject({
   questionId: z.string(),
+  questionNo: z.string(),
   orderIndex: z.number().int(),
   // 题目在真题 module 中的原始题号，人工录入的题目为空
   sourceOrder: z.number().int().nullable(),
@@ -151,3 +152,8 @@ export const SourceBankListResponseSchema = z.strictObject({
   items: z.array(SourceExamSummarySchema),
 });
 export type SourceBankListResponse = z.infer<typeof SourceBankListResponseSchema>;
+
+export const SourceBankQuerySchema = z.strictObject({
+  keyword: z.string().max(120).optional(),
+});
+export type SourceBankQuery = z.infer<typeof SourceBankQuerySchema>;

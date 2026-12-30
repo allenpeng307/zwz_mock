@@ -50,6 +50,9 @@ function Assert-Equal {
 $login = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'teacher'; password = 'demo1234' }
 Assert-Equal 'login status' 201 $login.Status
 $token = ($login.Content | ConvertFrom-Json).accessToken
+$adminLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'admin'; password = 'demo1234' }
+Assert-Equal 'admin login status' 201 $adminLogin.Status
+$adminToken = ($adminLogin.Content | ConvertFrom-Json).accessToken
 
 Write-Host ''
 Write-Host 'Question bank' -ForegroundColor Cyan
@@ -73,7 +76,9 @@ $questionBody = @{
     sourceNote  = 'M1 acceptance run'
 }
 
-$created = Invoke-Api -Method POST -Path '/questions' -Body $questionBody -Token $token
+$teacherCreate = Invoke-Api -Method POST -Path '/questions' -Body $questionBody -Token $token
+Assert-Equal 'teacher cannot create question' 403 $teacherCreate.Status
+$created = Invoke-Api -Method POST -Path '/questions' -Body $questionBody -Token $adminToken
 $createdBody = $created.Content | ConvertFrom-Json
 Assert-Equal 'create question status' 201 $created.Status
 Assert-Equal 'create question state' 'DRAFT' $createdBody.status
@@ -82,7 +87,9 @@ $questionId = $createdBody.id
 
 $updatedBody = $questionBody.Clone()
 $updatedBody['answerKey'] = @{ type = 'single_choice'; correct = 'C' }
-$updated = Invoke-Api -Method PUT -Path "/questions/$questionId" -Body $updatedBody -Token $token
+$teacherUpdate = Invoke-Api -Method PUT -Path "/questions/$questionId" -Body $updatedBody -Token $token
+Assert-Equal 'teacher cannot update question' 403 $teacherUpdate.Status
+$updated = Invoke-Api -Method PUT -Path "/questions/$questionId" -Body $updatedBody -Token $adminToken
 Assert-Equal 'update question status' 200 $updated.Status
 
 $reread = Invoke-Api -Method GET -Path "/questions/$questionId" -Token $token

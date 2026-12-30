@@ -90,11 +90,11 @@ apps/api/src/
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/questions` | 老师 | 筛选：type/status/skillTag/关键字 |
+| GET | `/questions` | 老师 | 筛选：type/status/skillTag/关键字（关键字匹配题干、阅读材料、题型、知识点与外部 id） |
 | GET | `/questions/:id` | 老师 | 含全部版本 |
-| POST | `/questions` | 老师 | 创建题目 + 版本 1 |
-| PATCH | `/questions/:id` | 老师 | 修改 = **创建新版本**（`version+1`），旧版本保留 |
-| PATCH | `/questions/:id/status` | 老师 | `ACTIVE` / `FLAGGED`（有问题，统计排除）/ `RETIRED`（下线，不可再选） |
+| POST | `/questions` | 管理员 | 创建题目 + 版本 1 |
+| PUT | `/questions/:id` | 管理员 | 修改题目 |
+| PATCH | `/questions/:id/status` | 管理员 | `ACTIVE` / `FLAGGED`（有问题，统计排除）/ `RETIRED`（下线，不可再选） |
 | GET | `/questions/:id/stat` | 老师 | 正确率、中位用时、样本量 |
 
 **规则**：`RETIRED` 的题不可被新套题选中，但历史答卷引用它不受影响（答卷读的是快照）。
@@ -149,6 +149,8 @@ apps/api/src/
 
 `BankQuestion.refStats` 是原题库自带的逐题统计（正确率、样本量），`BankQuestion.stats` 是本系统已交卷答卷的统计（题目正确率与中位用时来自 `QuestionStat`）。两者分开展示；导入器只将原题库逐题统计写入 `Question.ref*`，生产存量题目由 `pnpm stats:backfill` 从原始 jsonl 换算写入 `QuestionStat` 并与本系统答卷统计叠加。原题库的区分度与难度等级仍保存在数据库字段中，界面不再展示。
 
+`/questions`、`/exams/bank`、`/exams/bank/source` 的 `keyword` 搜索都包含阅读材料文本；题库与题池题目卡片折叠时显示一行阅读材料预览，展开后隐藏该行。
+
 ### 3.6 套题考试入口 `/exams`
 
 短码、应考名单与三个报告开关都挂在套题上。套题置为就绪时生成短码，此后长期有效，没有开考时间、结束时间与进入宽限。
@@ -165,6 +167,8 @@ apps/api/src/
 | GET | `/exams/:id/attempts` | 老师 | 答卷列表（状态、分数、异常标记） |
 | GET | `/exams/:id/stat` | 老师 | 套题统计（题均分、技能维度、异常汇总） |
 | GET | `/exams/:id/export` | 老师 | 导出 XLSX |
+
+套题在草稿与就绪状态均可维护应考名单和关联班级（归档后禁止修改）；应考名单详情返回单独加入的学生列表 `rosterStudents`，支持按用户名导入、移出单个学生以及按班级整组加入或移除。
 
 ### 3.7 学生考试路径 `/student`
 

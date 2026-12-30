@@ -106,7 +106,7 @@ export class WrongQuestionService {
       questionIds.length > 0
         ? this.prisma.client.question.findMany({
             where: { id: { in: questionIds } },
-            select: { id: true, sourceNote: true },
+            select: { id: true, questionNo: true, sourceNote: true },
           })
         : Promise.resolve([]),
     ]);
@@ -114,6 +114,7 @@ export class WrongQuestionService {
       notes.map((note) => [`${note.attemptId}:${note.questionId}`, note])
     );
     const sourceNoteById = new Map(metas.map((row) => [row.id, row.sourceNote]));
+    const questionNoById = new Map(metas.map((row) => [row.id, row.questionNo]));
 
     const allItems: InternalWrongQuestion[] = [];
     for (const entry of prepared) {
@@ -138,6 +139,7 @@ export class WrongQuestionService {
         allItems.push({
           attemptId: attempt.id,
           questionId: item.questionId,
+          questionNo: questionNoById.get(item.questionId) ?? '',
           examId: attempt.exam.id,
           examTitle: attempt.exam.title,
           examCode: attempt.exam.code,
@@ -189,6 +191,7 @@ export class WrongQuestionService {
       if (query.knowledgePoint && item.knowledgePoint !== query.knowledgePoint) return false;
       if (!keyword) return true;
       return [
+        item.questionNo,
         item.examTitle,
         item.examCode ?? '',
         item.moduleTitle,
@@ -230,6 +233,7 @@ export class WrongQuestionService {
       .map((item) => ({
         attemptId: item.attemptId,
         questionId: item.questionId,
+        questionNo: item.questionNo,
         examId: item.examId,
         examTitle: item.examTitle,
         examCode: item.examCode,

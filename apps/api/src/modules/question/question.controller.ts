@@ -37,6 +37,7 @@ export class QuestionController {
   }
 
   @Post()
+  @Roles('ADMIN')
   create(
     @ZodBody(CreateQuestionRequestSchema) dto: QuestionInput,
     @CurrentUser() user: AuthUser
@@ -45,6 +46,7 @@ export class QuestionController {
   }
 
   @Put(':id')
+  @Roles('ADMIN')
   update(
     @Param('id') id: string,
     @ZodBody(UpdateQuestionRequestSchema) dto: QuestionInput
@@ -53,6 +55,7 @@ export class QuestionController {
   }
 
   @Patch(':id/status')
+  @Roles('ADMIN')
   updateStatus(
     @Param('id') id: string,
     @ZodBody(UpdateQuestionStatusRequestSchema) dto: UpdateQuestionStatusRequest

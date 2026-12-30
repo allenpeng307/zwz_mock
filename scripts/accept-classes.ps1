@@ -65,6 +65,8 @@ Clear-Fixtures
 
 $teacherLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'teacher'; password = 'demo1234' }
 $teacherToken = ($teacherLogin.Content | ConvertFrom-Json).accessToken
+$adminLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'admin'; password = 'demo1234' }
+$adminToken = ($adminLogin.Content | ConvertFrom-Json).accessToken
 
 $students = @{}
 foreach ($name in 'cls_stu1', 'cls_stu2', 'cls_stu3') {
@@ -90,7 +92,7 @@ foreach ($index in 1..2) {
         answerKey   = @{ type = 'single_choice'; correct = 'A' }
         skillDomain = 'RW_INFORMATION_AND_IDEAS'
         sourceNote  = 'Class acceptance run'
-    } -Token $teacherToken
+    } -Token $adminToken
     $questionIds += ($created.Content | ConvertFrom-Json).id
 }
 

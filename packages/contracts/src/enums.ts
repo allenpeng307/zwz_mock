@@ -16,6 +16,12 @@ export type ExamStatus = (typeof EXAM_STATUSES)[number];
 export const ATTEMPT_STATUSES = ['IN_PROGRESS', 'SUBMITTED', 'VOID'] as const;
 export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
 
+export const WRONG_PRACTICE_STATUSES = ['IN_PROGRESS', 'SUBMITTED'] as const;
+export type WrongPracticeStatus = (typeof WRONG_PRACTICE_STATUSES)[number];
+
+export const MY_ATTEMPT_STATUSES = ['IN_PROGRESS', 'SUBMITTED', 'REVIEWED', 'VOID'] as const;
+export type MyAttemptStatus = (typeof MY_ATTEMPT_STATUSES)[number];
+
 export const MODULE_STATES = ['PENDING', 'ACTIVE', 'SUBMITTED', 'LOCKED'] as const;
 export type ModuleState = (typeof MODULE_STATES)[number];
 

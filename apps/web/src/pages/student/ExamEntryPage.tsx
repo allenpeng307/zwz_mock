@@ -25,16 +25,27 @@ import { reportApiError } from '../../lib/report-error';
 // 首页卡片只做导航，真正的作答与报告仍在独立页面（新窗口打开）里
 const PAGE_SIZE = 30;
 
+type AttemptRedoInfo = {
+  canStart: boolean;
+  blockedReason: string | null;
+  latestPractice: MyAttempt['latestPractice'];
+};
+
+type AttemptCardTone = 'unsubmitted' | 'submitted' | 'reviewed' | 'void';
+
 type AttemptCard = {
   key: string;
+  attemptId: string | null;
   title: string;
   code: string | null;
   statusText: string;
   statusColor: string;
+  tone: AttemptCardTone;
   progressText: string;
   metaText: string;
   actionText: string;
   href: string | null;
+  redo: AttemptRedoInfo | null;
   sortAtMs: number;
 };
 
@@ -57,13 +68,28 @@ function serverAttemptCard(item: MyAttempt): AttemptCard {
     item.status === 'IN_PROGRESS'
       ? (item.lastProgressAt ?? item.startedAt)
       : (item.submittedAt ?? item.lastProgressAt ?? item.startedAt);
+  const showRedo =
+    (item.status === 'SUBMITTED' || item.status === 'REVIEWED') &&
+    item.reportAvailable &&
+    item.wrongQuestionCount > 0;
+
+  const tone: AttemptCardTone =
+    item.status === 'REVIEWED'
+      ? 'reviewed'
+      : item.status === 'SUBMITTED'
+        ? 'submitted'
+        : item.status === 'VOID'
+          ? 'void'
+          : 'unsubmitted';
 
   return {
     key: item.attemptId,
+    attemptId: item.attemptId,
     title: item.examTitle,
     code: item.examCode,
     statusText: ATTEMPT_STATUS_LABELS[item.status] ?? item.status,
     statusColor: ATTEMPT_STATUS_COLORS[item.status] ?? 'default',
+    tone,
     progressText:
       item.status === 'IN_PROGRESS'
         ? `${item.moduleDone} / ${item.moduleTotal} 模块 · 已答 ${item.answeredCount} / ${item.questionTotal} 题`
@@ -78,6 +104,13 @@ function serverAttemptCard(item: MyAttempt): AttemptCard {
           : `开始于 ${formatDateTime(item.startedAt)}`,
     actionText,
     href,
+    redo: showRedo
+      ? {
+          canStart: item.canRedoWrongQuestions,
+          blockedReason: item.redoBlockedReason,
+          latestPractice: item.latestPractice,
+        }
+      : null,
     sortAtMs: Date.parse(sortAt) || 0,
   };
 }
@@ -85,14 +118,17 @@ function serverAttemptCard(item: MyAttempt): AttemptCard {
 function localAttemptCard(record: AttemptRecord): AttemptCard {
   return {
     key: `local-${record.attemptId}`,
+    attemptId: null,
     title: record.examTitle,
     code: record.examCode ?? null,
     statusText: record.submittedAtMs === null ? '本机未交卷' : '本机待上传',
     statusColor: 'orange',
+    tone: record.submittedAtMs === null ? 'unsubmitted' : 'submitted',
     progressText: '本机保存的作答记录，联网后会自动同步',
     metaText: `上次保存 ${new Date(record.updatedAtMs).toLocaleString('zh-CN', { hour12: false })}`,
     actionText: record.submittedAtMs === null ? '继续作答' : '查看上传状态',
     href: `/student/attempts/${record.attemptId}`,
+    redo: null,
     sortAtMs: record.updatedAtMs,
   };
 }
@@ -110,6 +146,7 @@ export function ExamEntryPage() {
   const [attemptsLoading, setAttemptsLoading] = useState(true);
   const [attemptKeyword, setAttemptKeyword] = useState('');
   const [attemptPage, setAttemptPage] = useState(1);
+  const [redoStartingAttemptId, setRedoStartingAttemptId] = useState<string | null>(null);
 
   useEffect(() => {
     void listAttempts().then((records) =>
@@ -177,6 +214,35 @@ export function ExamEntryPage() {
     } finally {
       setJoining(false);
     }
+  };
+
+  const startRedoWrongQuestions = async (attemptId: string) => {
+    const nextWindow = window.open('about:blank', '_blank');
+    if (!nextWindow) {
+      message.warning('浏览器拦截了新窗口，请允许本站弹出窗口');
+      return;
+    }
+    nextWindow.opener = null;
+    setRedoStartingAttemptId(attemptId);
+    try {
+      const session = await api.startWrongPractice(attemptId);
+      if (!nextWindow.closed) {
+        nextWindow.location.replace(`/student/wrong-practices/${session.id}`);
+      }
+    } catch (error) {
+      if (!nextWindow.closed) nextWindow.close();
+      reportApiError(error, '进入错题重做失败');
+    } finally {
+      setRedoStartingAttemptId(null);
+    }
+  };
+
+  const openPractice = (practice: NonNullable<MyAttempt['latestPractice']>) => {
+    const path =
+      practice.status === 'SUBMITTED'
+        ? `/student/wrong-practices/${practice.practiceId}/result`
+        : `/student/wrong-practices/${practice.practiceId}`;
+    window.open(path, '_blank', 'noopener,noreferrer');
   };
 
   const knownAttempts = new Set(myAttempts.map((item) => item.attemptId));
@@ -370,11 +436,13 @@ export function ExamEntryPage() {
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
             {pagedCards.map((item) => {
               const href = item.href;
+              const redo = item.redo;
+              const latestPractice = redo?.latestPractice ?? null;
               return (
                 <Card
                   key={item.key}
                   size="small"
-                  className={`student-attempt-card${
+                  className={`student-attempt-card student-attempt-card--${item.tone}${
                     href === null ? ' opacity-70' : ' student-attempt-card--actionable'
                   }`}
                 >
@@ -398,7 +466,18 @@ export function ExamEntryPage() {
                     <Typography.Text type="secondary" className="text-xs">
                       {item.metaText}
                     </Typography.Text>
-                    <div className="mt-auto pt-2">
+                    {latestPractice ? (
+                      <button
+                        type="button"
+                        className="student-practice-result-link"
+                        onClick={() => openPractice(latestPractice)}
+                      >
+                        {latestPractice.status === 'SUBMITTED'
+                          ? `错题练习 ${latestPractice.correctCount ?? 0} / ${latestPractice.questionCount} 题正确 · 查看结果`
+                          : `错题练习进行中 · ${latestPractice.questionCount} 题 · 点击继续`}
+                      </button>
+                    ) : null}
+                    <div className="student-attempt-actions">
                       {href !== null ? (
                         <Button
                           type="primary"
@@ -413,6 +492,24 @@ export function ExamEntryPage() {
                           {item.actionText}
                         </Button>
                       )}
+                      {redo ? (
+                        <Button
+                          className="student-attempt-action"
+                          disabled={!redo.canStart}
+                          loading={redoStartingAttemptId === item.attemptId}
+                          title={
+                            redo.canStart
+                              ? '不计时重做本次套卷的错题'
+                              : (redo.blockedReason ?? undefined)
+                          }
+                          onClick={() => {
+                            if (item.attemptId === null) return;
+                            void startRedoWrongQuestions(item.attemptId);
+                          }}
+                        >
+                          重做错题
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 </Card>

@@ -54,6 +54,7 @@ export type QuestionInput = z.infer<typeof QuestionInputSchema>;
 
 export const QuestionSchema = QuestionFields.extend({
   id: z.string(),
+  questionNo: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -71,6 +72,7 @@ export type QuestionStat = z.infer<typeof QuestionStatSchema>;
 
 export const QuestionListItemSchema = z.strictObject({
   id: z.string(),
+  questionNo: z.string(),
   externalId: z.string().nullable(),
   status: z.enum(QUESTION_STATUSES),
   skillDomain: z.enum(SKILL_DOMAINS),
@@ -78,6 +80,7 @@ export const QuestionListItemSchema = z.strictObject({
   knowledgePoint: z.string().nullable(),
   difficulty: z.number().int().min(1).max(5).nullable(),
   sourceNote: z.string().nullable(),
+  passagePreview: z.string(),
   stemPreview: z.string(),
   hasPassage: z.boolean(),
   // 题池展示的正确率与中位用时，从未被作答的题目没有该记录

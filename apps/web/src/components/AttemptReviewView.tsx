@@ -16,6 +16,7 @@ import {
   HighlightToggleButton,
 } from './HighlightControls';
 import { HtmlPreview } from './HtmlPreview';
+import { ReviewDictionaryPopup } from './ReviewDictionaryPopup';
 import {
   ATTEMPT_STATUS_LABELS,
   difficultyLabel,
@@ -108,9 +109,9 @@ function ModuleGroup({
                 {secondsText(question?.timeSpentMs ?? null)}
               </span>
               {question?.isCorrect ? (
-                <CheckCircleFilled className="text-lg text-emerald-500" />
+                <CheckCircleFilled className="text-lg review-result-icon--correct" />
               ) : (
-                <CloseCircleFilled className="text-lg text-red-500" />
+                <CloseCircleFilled className="text-lg review-result-icon--wrong" />
               )}
               {changeTimes > 0 ? (
                 <span className="shrink-0 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
@@ -609,6 +610,14 @@ export function AttemptReviewView({
         onColorChange={highlightTool.onColorChange}
         onToggleUnderline={highlightTool.onToggleUnderline}
         onDelete={highlightTool.onDelete}
+      />
+
+      <ReviewDictionaryPopup
+        contentRootRef={highlightTool.contentRootRef}
+        questionKey={question?.questionId ?? null}
+        attemptId={review.attemptId}
+        examTitle={review.examTitle}
+        moduleTitle={question?.moduleTitle ?? null}
       />
     </div>
   );

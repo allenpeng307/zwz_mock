@@ -41,6 +41,11 @@ enum AttemptStatus {
   VOID
 }
 
+enum WrongPracticeStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
 enum SkillDomain {
   RW_INFORMATION_AND_IDEAS
   RW_CRAFT_AND_STRUCTURE
@@ -64,15 +69,18 @@ model User {
   lastLoginAt        DateTime?
   failedLoginCount   Int        @default(0)
 
-  attempts      Attempt[]
-  rosterEntries ExamRoster[]
-  classMembers  ClassMember[]
+  attempts              Attempt[]
+  rosterEntries         ExamRoster[]
+  classMembers          ClassMember[]
+  vocabularyEntries     VocabularyEntry[]
+  wrongQuestionPractices WrongQuestionPractice[]
 
   @@index([role, status])
 }
 
 model Question {
   id              String         @id @default(cuid())
+  questionNo      String         @unique @default(dbgenerated("('S'::text || lpad((nextval('question_question_no_seq'::regclass))::text, 5, '0'::text))"))
   externalId      String?        @unique
   type            QuestionType   @default(SINGLE_CHOICE)
   status          QuestionStatus @default(DRAFT)
@@ -325,6 +333,7 @@ model Attempt {
   answers       AttemptAnswer[]
   events        ResponseEvent[]
   wrongQuestionNotes WrongQuestionNote[]
+  wrongQuestionPractices WrongQuestionPractice[]
 
   @@unique([examId, studentId])
   @@index([examId, status])
@@ -423,6 +432,48 @@ model WrongQuestionNote {
 
   @@unique([attemptId, questionId])
   @@index([questionId])
+}
+
+// 学生单词本：保存查词时选中的单个释义及原文所在句子
+model VocabularyEntry {
+  id                String   @id @default(cuid())
+  studentId         String
+  word              String
+  phonetic          String?
+  prototype         String?
+  definition        String
+  sentence          String
+  sourceExamTitle   String?
+  sourceModuleTitle String?
+  sourceAttemptId   String?
+  sourceQuestionId  String?
+  createdAt         DateTime @default(now())
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([studentId, word])
+}
+
+// 学生错题重做练习：不生成新套卷，保存不计时练习快照、作答与结果
+model WrongQuestionPractice {
+  id              String              @id @default(cuid())
+  studentId       String
+  sourceAttemptId String
+  status          WrongPracticeStatus @default(IN_PROGRESS)
+  snapshot        Json
+  answers         Json                @default("[]")
+  questionCount   Int
+  correctCount    Int?
+  startedAt       DateTime            @default(now())
+  submittedAt     DateTime?
+  updatedAt       DateTime            @updatedAt
+
+  student       User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sourceAttempt Attempt @relation(fields: [sourceAttemptId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, sourceAttemptId, status])
+  @@index([studentId, startedAt])
 }
 
 model SystemSetting {

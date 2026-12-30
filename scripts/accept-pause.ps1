@@ -72,6 +72,9 @@ delete from "Question" where "sourceNote" = 'Pause acceptance run';
 $teacherLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'teacher'; password = 'demo1234' }
 Assert-Equal 'teacher login' 201 $teacherLogin.Status
 $teacherToken = ($teacherLogin.Content | ConvertFrom-Json).accessToken
+$adminLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'admin'; password = 'demo1234' }
+Assert-Equal 'admin login' 201 $adminLogin.Status
+$adminToken = ($adminLogin.Content | ConvertFrom-Json).accessToken
 
 $studentLogin = Invoke-Api -Method POST -Path '/auth/login' -Body @{ username = 'stu01'; password = 'demo1234' }
 Assert-Equal 'student login' 201 $studentLogin.Status
@@ -92,7 +95,7 @@ $question = Invoke-Api -Method POST -Path '/questions' -Body @{
     explanationHtml = '<p>pause test explanation</p>'
     skillDomain     = 'RW_INFORMATION_AND_IDEAS'
     sourceNote      = 'Pause acceptance run'
-} -Token $teacherToken
+} -Token $adminToken
 $questionId = ($question.Content | ConvertFrom-Json).id
 Assert-Equal 'create question' 201 $question.Status
 
