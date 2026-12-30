@@ -101,10 +101,10 @@ function WrongQuestionCard({
 
   return (
     <div
-      className={`flex items-stretch gap-4 rounded-2xl border-2 bg-white/55 p-4 shadow-[0_10px_24px_rgb(31_68_150/0.08)] backdrop-blur transition ${
+      className={`flex items-stretch gap-4 rounded-2xl border-2 p-4 shadow-[0_10px_24px_rgb(31_68_150/0.08)] backdrop-blur transition ${
         item.analyzed
-          ? 'border-emerald-400/90 hover:shadow-[0_14px_30px_rgb(16_128_86/0.14)]'
-          : 'border-orange-400/90 hover:shadow-[0_14px_30px_rgb(194_105_18/0.14)]'
+          ? 'border-emerald-400/90 bg-emerald-50/70 hover:shadow-[0_14px_30px_rgb(16_128_86/0.14)]'
+          : 'border-orange-400/90 bg-orange-50/70 hover:shadow-[0_14px_30px_rgb(194_105_18/0.14)]'
       }`}
     >
       <div className="min-w-0 flex-1">

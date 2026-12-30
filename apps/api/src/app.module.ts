@@ -14,6 +14,7 @@ import { StudentModule } from './modules/student/student.module';
 import { SystemModule } from './modules/system/system.module';
 import { TeacherModule } from './modules/teacher/teacher.module';
 import { VocabularyModule } from './modules/vocabulary/vocabulary.module';
+import { WrongPracticeModule } from './modules/wrong-practice/wrong-practice.module';
 import { WrongQuestionModule } from './modules/wrong-question/wrong-question.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { WrongQuestionModule } from './modules/wrong-question/wrong-question.mod
     ClassesModule,
     DictionaryModule,
     WrongQuestionModule,
+    WrongPracticeModule,
     VocabularyModule,
   ],
   providers: [

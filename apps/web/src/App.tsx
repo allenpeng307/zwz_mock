@@ -47,6 +47,16 @@ const VocabularyBookPage = lazy(() =>
     default: module.VocabularyBookPage,
   }))
 );
+const WrongPracticePage = lazy(() =>
+  import('./pages/student/WrongPracticePage').then((module) => ({
+    default: module.WrongPracticePage,
+  }))
+);
+const WrongPracticeResultPage = lazy(() =>
+  import('./pages/student/WrongPracticeResultPage').then((module) => ({
+    default: module.WrongPracticeResultPage,
+  }))
+);
 const AttemptReviewPage = lazy(() =>
   import('./pages/admin/AttemptReviewPage').then((module) => ({ default: module.AttemptReviewPage }))
 );
@@ -106,6 +116,8 @@ export default function App() {
             element={<WrongQuestionAnalysisPage />}
           />
           <Route path="vocabulary" element={<VocabularyBookPage />} />
+          <Route path="wrong-practices/:id" element={<WrongPracticePage />} />
+          <Route path="wrong-practices/:id/result" element={<WrongPracticeResultPage />} />
         </Route>
         <Route
           path="/admin"

@@ -41,6 +41,11 @@ enum AttemptStatus {
   VOID
 }
 
+enum WrongPracticeStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
 enum SkillDomain {
   RW_INFORMATION_AND_IDEAS
   RW_CRAFT_AND_STRUCTURE
@@ -64,10 +69,11 @@ model User {
   lastLoginAt        DateTime?
   failedLoginCount   Int        @default(0)
 
-  attempts           Attempt[]
-  rosterEntries      ExamRoster[]
-  classMembers       ClassMember[]
-  vocabularyEntries  VocabularyEntry[]
+  attempts              Attempt[]
+  rosterEntries         ExamRoster[]
+  classMembers          ClassMember[]
+  vocabularyEntries     VocabularyEntry[]
+  wrongQuestionPractices WrongQuestionPractice[]
 
   @@index([role, status])
 }
@@ -327,6 +333,7 @@ model Attempt {
   answers       AttemptAnswer[]
   events        ResponseEvent[]
   wrongQuestionNotes WrongQuestionNote[]
+  wrongQuestionPractices WrongQuestionPractice[]
 
   @@unique([examId, studentId])
   @@index([examId, status])
@@ -446,6 +453,27 @@ model VocabularyEntry {
 
   @@index([studentId, createdAt])
   @@index([studentId, word])
+}
+
+// 学生错题重做练习：不生成新套卷，保存不计时练习快照、作答与结果
+model WrongQuestionPractice {
+  id              String              @id @default(cuid())
+  studentId       String
+  sourceAttemptId String
+  status          WrongPracticeStatus @default(IN_PROGRESS)
+  snapshot        Json
+  answers         Json                @default("[]")
+  questionCount   Int
+  correctCount    Int?
+  startedAt       DateTime            @default(now())
+  submittedAt     DateTime?
+  updatedAt       DateTime            @updatedAt
+
+  student       User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sourceAttempt Attempt @relation(fields: [sourceAttemptId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, sourceAttemptId, status])
+  @@index([studentId, startedAt])
 }
 
 model SystemSetting {

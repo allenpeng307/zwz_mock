@@ -3,6 +3,7 @@ import {
   ATTEMPT_STATUSES,
   CHOICE_KEYS,
   ERROR_CODES,
+  MY_ATTEMPT_STATUSES,
   QUESTION_STATUSES,
   ROLES,
   SKILL_DOMAINS,
@@ -11,6 +12,7 @@ import {
 import { ChoiceSchema, QuestionInputSchema, QuestionListItemSchema } from './question';
 import { ExamDetailSchema, ExamDraftSchema, ExamSummarySchema } from './exam';
 import { BankChoiceStatSchema } from './bank';
+import { WrongPracticeSummarySchema } from './wrong-practice';
 
 const IsoTimeSchema = z.string();
 
@@ -108,7 +110,7 @@ export const MyAttemptSchema = z.strictObject({
   examId: z.string(),
   examTitle: z.string(),
   examCode: z.string().nullable(),
-  status: z.enum(ATTEMPT_STATUSES),
+  status: z.enum(MY_ATTEMPT_STATUSES),
   startedAt: IsoTimeSchema,
   lastProgressAt: IsoTimeSchema.nullable(),
   submittedAt: IsoTimeSchema.nullable(),
@@ -120,6 +122,11 @@ export const MyAttemptSchema = z.strictObject({
   maxScore: z.number().int().nullable(),
   // 报告发布且老师打开「展示成绩」后才能查看结果，未发布时分数不下发
   reportAvailable: z.boolean(),
+  wrongQuestionCount: z.number().int(),
+  analyzedWrongQuestionCount: z.number().int(),
+  canRedoWrongQuestions: z.boolean(),
+  redoBlockedReason: z.string().nullable(),
+  latestPractice: WrongPracticeSummarySchema.nullable(),
 });
 export type MyAttempt = z.infer<typeof MyAttemptSchema>;
 

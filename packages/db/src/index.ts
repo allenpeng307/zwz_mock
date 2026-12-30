@@ -14,6 +14,7 @@ export type {
   QuestionStat,
   QuestionTimeBucket,
   WrongQuestionNote,
+  WrongQuestionPractice,
   VocabularyEntry,
   SystemSetting,
   ImportBatch,

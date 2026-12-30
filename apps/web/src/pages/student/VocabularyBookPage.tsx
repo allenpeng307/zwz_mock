@@ -1,10 +1,12 @@
+import { DownloadOutlined } from '@ant-design/icons';
 import type {
   VocabularyEntry,
   VocabularyEntryListQuery,
   VocabularyEntryListResponse,
 } from '@satmock/contracts';
-import { Card, Empty, Pagination, Spin, Tag, Typography } from 'antd';
+import { Button, Card, Empty, Pagination, Spin, Tag, Typography, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { api } from '../../lib/apiClient';
 import { formatDateTime } from '../../lib/labels';
 import { reportApiError } from '../../lib/report-error';
@@ -13,6 +15,12 @@ const DEFAULT_QUERY: VocabularyEntryListQuery = {
   page: 1,
   pageSize: 12,
 };
+
+function formatAddedDate(iso: string): string {
+  const date = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 function VocabularyCard({ entry }: { entry: VocabularyEntry }) {
   return (
@@ -49,6 +57,54 @@ export function VocabularyBookPage() {
   const [query, setQuery] = useState<VocabularyEntryListQuery>(DEFAULT_QUERY);
   const [data, setData] = useState<VocabularyEntryListResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const exportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const entries: VocabularyEntry[] = [];
+      let page = 1;
+      while (true) {
+        const response = await api.listVocabularyEntries({ page, pageSize: 100 });
+        entries.push(...response.items);
+        if (entries.length >= response.total || response.items.length === 0) break;
+        page += 1;
+      }
+      if (entries.length === 0) {
+        message.warning('单词本为空，没有可导出的单词');
+        return;
+      }
+      const rows = entries.map((entry) => ({
+        加入单词本日期: formatAddedDate(entry.createdAt),
+        词汇: entry.word,
+        音标: entry.phonetic ?? '',
+        释义: entry.definition,
+        例句: entry.sentence,
+      }));
+      const worksheet = XLSX.utils.json_to_sheet(rows, {
+        header: ['加入单词本日期', '词汇', '音标', '释义', '例句'],
+      });
+      worksheet['!cols'] = [
+        { wch: 22 },
+        { wch: 18 },
+        { wch: 20 },
+        { wch: 36 },
+        { wch: 80 },
+      ];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, '单词本');
+      const now = new Date();
+      const pad = (value: number) => String(value).padStart(2, '0');
+      const fileStamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      XLSX.writeFile(workbook, `单词本-${fileStamp}.xlsx`);
+      message.success(`已导出 ${entries.length} 个单词`);
+    } catch (error) {
+      reportApiError(error, '导出单词本失败');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -91,6 +147,16 @@ export function VocabularyBookPage() {
               共 {data?.total ?? 0} 个单词
             </Typography.Text>
           </div>
+        }
+        extra={
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={exporting}
+            onClick={() => void exportExcel()}
+          >
+            导出 Excel
+          </Button>
         }
       >
         <Spin spinning={loading}>

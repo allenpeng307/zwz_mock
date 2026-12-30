@@ -7,4 +7,5 @@ export * from './bank';
 export * from './classes';
 export * from './dictionary';
 export * from './wrong-question';
+export * from './wrong-practice';
 export * from './vocabulary';

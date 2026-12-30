@@ -30,6 +30,7 @@ import {
   RemoveClassMemberResponseSchema,
   RosterImportResultSchema,
   SaveRosterVocabularyEntryResponseSchema,
+  SaveWrongPracticeProgressResponseSchema,
   SaveWrongQuestionAnalysisRequestSchema,
   SourceBankListResponseSchema,
   SourceExamDetailSchema,
@@ -41,6 +42,8 @@ import {
   UpdateTeacherRequestSchema,
   VocabularyEntryListResponseSchema,
   VocabularyEntrySchema,
+  WrongPracticeResultSchema,
+  WrongPracticeSessionSchema,
   WrongQuestionAnalysisSchema,
   WrongQuestionListResponseSchema,
   type AdminOverview,
@@ -78,7 +81,9 @@ import {
   type CreateStudentRequest,
   type SaveRosterVocabularyEntryRequest,
   type SaveVocabularyEntryRequest,
+  type SaveWrongPracticeProgressRequest,
   type SaveWrongQuestionAnalysisRequest,
+  type SubmitWrongPracticeRequest,
   type VocabularyEntryListQuery,
   type WrongQuestionListQuery,
 } from '@satmock/contracts';
@@ -346,6 +351,40 @@ export const api = {
       method: 'PUT',
       body: dto,
       schema: WrongQuestionAnalysisSchema,
+    }),
+
+  startWrongPractice: (sourceAttemptId: string) =>
+    request('/wrong-question-practices', {
+      method: 'POST',
+      body: { sourceAttemptId },
+      schema: WrongPracticeSessionSchema,
+    }),
+
+  getWrongPractice: (practiceId: string) =>
+    request(`/wrong-question-practices/${practiceId}`, {
+      schema: WrongPracticeSessionSchema,
+    }),
+
+  saveWrongPracticeProgress: (
+    practiceId: string,
+    dto: SaveWrongPracticeProgressRequest
+  ) =>
+    request(`/wrong-question-practices/${practiceId}/progress`, {
+      method: 'PUT',
+      body: dto,
+      schema: SaveWrongPracticeProgressResponseSchema,
+    }),
+
+  submitWrongPractice: (practiceId: string, dto: SubmitWrongPracticeRequest) =>
+    request(`/wrong-question-practices/${practiceId}/submit`, {
+      method: 'POST',
+      body: dto,
+      schema: WrongPracticeResultSchema,
+    }),
+
+  getWrongPracticeResult: (practiceId: string) =>
+    request(`/wrong-question-practices/${practiceId}/result`, {
+      schema: WrongPracticeResultSchema,
     }),
 
   previewExam: (code: string) =>

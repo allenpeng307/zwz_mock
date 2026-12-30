@@ -18,10 +18,11 @@ export function StudentLayout() {
   const user = useAuthStore((state) => state.user);
   const clear = useAuthStore((state) => state.clear);
   const [wallpaperEnabled, setWallpaperEnabled] = useState(true);
-  // 答题页、答卷复盘页与错题分析页占满整个视口，不显示系统栏，也不限制内容宽度
+  // 答题页、答卷复盘页、错题分析页与错题重做练习页占满整个视口，不显示系统栏，也不限制内容宽度
   const isExamPage =
     /^\/student\/attempts\/[^/]+(\/report)?$/.test(location.pathname) ||
-    /^\/student\/wrong-questions\/[^/]+\/[^/]+$/.test(location.pathname);
+    /^\/student\/wrong-questions\/[^/]+\/[^/]+$/.test(location.pathname) ||
+    /^\/student\/wrong-practices\/[^/]+(\/result)?$/.test(location.pathname);
   const isWidePage =
     location.pathname === '/student/wrong-questions' || location.pathname === '/student/vocabulary';
 
